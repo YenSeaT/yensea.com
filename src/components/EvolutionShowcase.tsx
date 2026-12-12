@@ -16,7 +16,7 @@ const STAR_COORDS = [
   { x: 85, y: 245, size: 8, name: "IGNIS-14" },
   { x: 205, y: 155, size: 9, name: "AEGIS-16" },
   { x: 325, y: 210, size: 10, name: "HYPERION-18" },
-  { x: 445, y: 115, size: 11, name: "NEXUS-21" },
+  { x: 445, y: 115, size: 11, name: "NEXUS-20" },
   { x: 555, y: 60, size: 14, name: "POLARIS-NOW" },
 ];
 

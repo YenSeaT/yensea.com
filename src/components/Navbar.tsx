@@ -6,8 +6,9 @@ import { ThemeToggle } from "@/components/ThemeToggle";
 
 const NAV_LINKS = [
   { label: "The Journey", href: "#journey" },
-  { label: "The Chronicles", href: "#stories" },
-  { label: "Expertise", href: "#expertise" },
+  { label: "Chronicles", href: "#stories" },
+  { label: "Systems", href: "#systems" },
+  { label: "Credentials", href: "#credentials" },
 ];
 
 export function Navbar() {

@@ -7,9 +7,9 @@ export const TYPEWRITER_ROLES = [
 
 export const METRICS = [
   { value: "400k+", label: "Eng. Hours Tracked" },
-  { value: "100+", label: "Engineers Led" },
-  { value: "8 SOI", label: "Audits (4 Contrib · 3 Pres · 1 Lead)" },
-  { value: "DAL A–D", label: "& TQL-5 Tool Qualification" },
+  { value: "₹1.5–3 Cr+", label: "Business Value · 30% Efficiency" },
+  { value: "8 SOI", label: "Audits (7/8 Green · 1 Amber)" },
+  { value: "DAL A–D", label: "& DO-330 TQL-5 / TQL-4" },
 ];
 
 export interface Milestone {
@@ -46,11 +46,11 @@ export const TIMELINE_MILESTONES: Milestone[] = [
     title: "The Safety Specialist",
     org: "Collins Aerospace",
     description:
-      "Transitioned to Avionics. Cleared SOI #3 Audits for the IHDC Fire Protection System.",
+      "Transitioned to Avionics. Cleared SOI #3 Audits for the IHDC Fire Protection System and multi-customer flight deck platforms.",
     lessonLabel: "The Lesson",
     lesson: '"Working code isn\'t enough; it must be safe."',
-    skills: ["DO-178B/C", "SOI #3 Audits", "Verification & Traceability"],
-    achievements: ["IHDC Fire Protection Certified", "100% Audit Pass"],
+    skills: ["DO-178B/C", "SOI #3 & #4 Audits", "Requirements Traceability"],
+    achievements: ["5 FAA Audits (100% Pass)", "IHDC & COMAC Support"],
   },
   {
     year: "2018",
@@ -59,24 +59,24 @@ export const TIMELINE_MILESTONES: Milestone[] = [
     title: "The Automation Architect",
     org: "Collins Aerospace",
     description:
-      "Architected LabVIEW wrappers for the Boeing 777X, reducing manual testing by 65%.",
+      "Architected LabVIEW/TestStand HIL wrappers for Boeing 777x & 737 DLODS/FODS (DAL A/B), cutting manual testing by 65% and defect escapes by 95%.",
     lessonLabel: "The Lesson",
     lesson: '"Scale comes from building tools, not just running tests."',
-    skills: ["LabVIEW Architecture", "Test Automation", "Boeing 777X Systems"],
-    achievements: ["-65% Manual Testing Effort", "Reusable Wrapper Framework"],
+    skills: ["LabVIEW / TestStand", "HIL Simulation", "Boeing 777x / 737 (DAL A/B)"],
+    achievements: ["-65% Manual Testing", "-95% Defect Escapes · $30k+/yr Saved"],
   },
   {
-    year: "2021",
+    year: "2020",
     level: "LVL 04 · SYSTEMS & PMO",
     progress: 80,
     title: "The Solo Architect & PMO",
-    org: "Airbus",
+    org: "Airbus Group India (Jan 2020)",
     description:
-      "Built the BITE Partition (DAL D) from zero while simultaneously building the PMO infrastructure to track 120 engineers.",
+      "Built the BITE Partition (DAL D) from zero while simultaneously architecting the PMO & Looker Studio analytics ecosystem across 150+ teams (2,300+ engineers).",
     lessonLabel: "The Lesson",
     lesson: '"I can architect the product AND the business."',
-    skills: ["ARINC 653 (A653)", "DAL D Architecture", "Google Apps Script PMO"],
-    achievements: ["BITE Partition from Zero", "120-Engineer PMO Ecosystem"],
+    skills: ["ARINC 653 (A653)", "DAL D Architecture", "Google Apps Script & Looker Studio"],
+    achievements: ["Spot Award (150+ Teams)", "2,000+ Eng. Hours Saved"],
   },
   {
     year: "NOW",
@@ -85,11 +85,11 @@ export const TIMELINE_MILESTONES: Milestone[] = [
     title: "The Signing Authority",
     org: "Airbus Group India",
     description:
-      "Integration Lead for Flight Warning Systems. Secured 10,000-hour budgets for M3 Maturity. Delivering TQL-5 Tools in 2 months.",
+      "Senior Integration Lead & Technical Advisor for Flight Warning Systems (FWC SA NG). Delivered 2 zero-defect builds, 30% effort reduction, and 3 TQL-5 + 1 TQL-4 DO-330 tools.",
     lessonLabel: "The Status",
     lesson: '"Defining the strategy and signing off on safety."',
-    skills: ["Signing Authority (DAL A–D)", "Multi-Core CBD", "TQL-5 Tooling", "GenAI Agents"],
-    achievements: ["8 SOI Audits (100% Pass)", "10,000-Hr Budget Secured", "TQL-5 Tool in 2 Months"],
+    skills: ["Signing Authority (DAL A–D)", "ARINC 429 / 709 / 661", "DO-330 (TQL-5/4)", "GenAI Agents"],
+    achievements: ["Project of the Year (2024)", "8 SOI Audits (7/8 Green · 1 Amber)", "20+ Engineers Mentored"],
     highlight: true,
   },
 ];
@@ -134,36 +134,36 @@ export const CHRONICLES: Chronicle[] = [
         ],
       },
       {
-        heading: "Bonus: SCADE NG Checker",
-        body: "In late 2025, I delivered a TQL-5 Qualified Tool in just 2 months. It performs 40 checks on 5,000 auto-generated files, verifying the integrity of the SCADE-to-C pipeline.",
+        heading: "DO-330 Toolchain: SCADE NG Checker",
+        body: "Leading DO-330 tool qualification for 3 TQL-5 tools and 1 TQL-4 tool. Delivered a TQL-5 Qualified Tool in 2 months performing 40 checks on 5,000 auto-generated files, verifying the SCADE-to-C pipeline.",
       },
     ],
   },
   {
     id: "pmo-ecosystem",
     badge: "Operational Strategy",
-    title: "The PMO Ecosystem",
+    title: "The PMO & Analytics Ecosystem",
     summary:
-      "Managing 400,000 engineering hours with Google Sheets and zero code changes.",
-    modalTitle: "The Chaos Tamer (PMO Infrastructure)",
+      "Managing 400k+ engineering hours and consolidating 150+ teams (2,300+ engineers) in 2 weeks.",
+    modalTitle: "The Chaos Tamer (PMO & Enterprise Analytics)",
     icon: "layers",
     sections: [
       {
         heading: "The Problem: Operational Fog",
-        body: 'Managing 120 engineers across 6 teams led to chaos. Customer confirmations were delayed, and "Planned vs. Actual" data was non-existent.',
+        body: 'Managing 80–120+ engineers across cross-functional teams led to delayed customer confirmations, fragmented spreadsheets, and 3–4 hour Finance analysis turnarounds.',
       },
       {
-        heading: "The Solution: The Ecosystem",
-        body: "I built a 3-Tier Infrastructure using Google Apps Script:",
+        heading: "The Solution: 3-Tier PMO + Looker Studio",
+        body: "Built a 3-Tier Infrastructure in Google Apps Script plus an Enterprise Analytics Dashboard (Apps Script + Looker Studio) in 2 weeks:",
         bullets: [
-          { label: "Executive Dashboard", text: "Budgets & Strategy." },
-          { label: "Team Trackers", text: "Task decomposition." },
-          { label: "Effort Logger", text: "Daily logs from 200+ engineers." },
+          { label: "Executive Dashboard", text: "Budgets, ₹80+ lakhs annual value & strategy." },
+          { label: "Enterprise Scale", text: "Consolidated 150+ teams (2,300+ engineers) from hours to minutes." },
+          { label: "Zero Code Maintenance", text: "Survived 90% staff turnover tracking 400k+ hours." },
         ],
       },
       {
-        heading: "The Result",
-        body: 'The system tracked 400,000+ hours and survived 90% staff turnover without a single line of code change. It is now the "Source of Truth" for department productivity.',
+        heading: "Recognition",
+        body: "Earned the Airbus Spot Award (Nov 2024) for innovation, execution speed, and strategic business impact.",
       },
     ],
   },
@@ -172,44 +172,123 @@ export const CHRONICLES: Chronicle[] = [
     badge: "Digital Transformation",
     title: "GenAI & Automation",
     summary:
-      "Solving a 6-year backlog by automating tests on real target hardware.",
+      "Solving a 6-year backlog, cutting manual testing by 65%, and pioneering GenAI debugging.",
     modalTitle: "Solving the 6-Year Bottleneck",
     icon: "cpu",
     sections: [
       {
         heading: "The Problem: Manual Regression",
-        body: "Testing on Real Target Hardware was stuck in manual execution for 6 years due to complex technical bottlenecks. It was slow and error-prone.",
+        body: "Testing on Real Target Hardware was stuck in manual execution for 6 years due to complex technical bottlenecks. It was slow, costly, and error-prone.",
       },
       {
         heading: "The Solution: 100% Automation & AI",
-        body: "I resolved 6 critical technical blockers to achieve 100% Automated Testing on the CBD environment. Furthermore, I pioneered the use of GenAI (Gemini/Ollama) agents to assist in debugging logs, reducing root-cause analysis time by 30%.",
+        body: "Resolved 6 critical technical blockers to achieve 100% Automated Testing on the CBD environment, reduced partition integration cycle time by 25% (2,000+ hours saved), and integrated GenAI (Gemini/Ollama) agents to cut debugging cycle time by 30% and boost forecast accuracy by 40%.",
       },
     ],
   },
+];
+
+export const AVIONICS_SYSTEMS = [
+  {
+    system: "Flight Warning System (FWS)",
+    dal: "DAL C",
+    specialization: "Integrated monitoring, alerting, pilot interfaces",
+    programs: "Airbus FWC SA NG (Lead Architect, ongoing)",
+  },
+  {
+    system: "Fire Detection (DLODS / FODS)",
+    dal: "DAL A/B",
+    specialization: "Hardware-software integration, Display Logic",
+    programs: "Boeing 737 / 777x (SOI 3/4 Certification Lead)",
+  },
+  {
+    system: "Integrated Displays (IHDC)",
+    dal: "DAL B",
+    specialization: "Hardware controller, display logic, multi-customer HIL",
+    programs: "IHDC Multi-Customer & COMAC Platforms",
+  },
+  {
+    system: "Built-In Test (BITE)",
+    dal: "DAL D",
+    specialization: "Self-diagnostics, A653 partition integration",
+    programs: "FWS BITE & Multi-Platform Implementations",
+  },
+];
+
+export const AWARDS = [
+  {
+    title: "Project of the Year",
+    org: "Airbus · 2024",
+    detail: "FWS program delivery excellence, 2 zero-defect builds, 100% on-time delivery & digital transformation.",
+  },
+  {
+    title: "Spot Award — Enterprise Analytics",
+    org: "Airbus · Nov 2024",
+    detail: "Built Google Apps Script + Looker Studio dashboard for 150+ teams (2,300+ engineers) in 2 weeks.",
+  },
+  {
+    title: "Best Performer (4 Consecutive Years)",
+    org: "Collins Aerospace · 2015–2019",
+    detail: "Sustained technical excellence, leadership impact, and multi-program execution.",
+  },
+  {
+    title: "Partner Award",
+    org: "Collins Aerospace · 2018",
+    detail: "Automated test equipment development exported from India and deployed at Collins North Carolina.",
+  },
+  {
+    title: "Spot Award — Test Automation",
+    org: "Collins Aerospace",
+    detail: "Semi-automated test execution eliminating human error and saving $30,000+ annually.",
+  },
+];
+
+export const EDUCATION = [
+  {
+    degree: "M.Tech in Embedded Systems",
+    school: "BITS Pilani (2017–2020)",
+    focus: "Safety-Critical Systems & Real-Time OS",
+  },
+  {
+    degree: "B.E. in Electronics & Communication",
+    school: "Visvesvaraya Technological University (2010–2014)",
+    focus: "GPA: 75.85%",
+  },
+];
+
+export const CERTIFICATIONS = [
+  "DO-178B/C (DAL A–D)",
+  "DO-254 Hardware Assurance",
+  "DO-330 (TQL-5 & TQL-4)",
+  "EASA / FAA SOI Audits",
+  "ARINC 653 RTOS",
+  "ARINC 429 / 709 / 661",
+  "LabVIEW & TestStand Adv.",
+  "Robot Framework · DOORS",
 ];
 
 export const EXPERTISE = [
   {
     title: "Regulatory Authority",
     description:
-      "Experienced across DAL A, B, C, and D systems with TQL-5 tool qualifications. 8 EASA/FAA SOI Audits (4 as Contributor, 3 as Presenter, 1 as Integration Lead) with a 100% pass record.",
+      "Experienced across DAL A, B, C, and D systems with DO-330 TQL-5/TQL-4 tool qualifications. 8 EASA/FAA SOI Audits (4 Contributor, 3 Presenter, 1 Integration Lead) with 7/8 Green & 1 Amber (zero non-compliance).",
   },
   {
     title: "Technical Architecture",
     description:
-      "Deep expertise in A653 Partitioning, PowerPC, Multi-Core CBD, and TQL-5 Tool Qualification.",
+      "Deep expertise in A653 RTOS partitioning, ARINC 429/709/661, PowerPC, Multi-Core CBD, HIL simulation, and zero-defect embedded avionics integration.",
   },
   {
-    title: "Operational Strategy",
+    title: "Operational Strategy & ROI",
     description:
-      "Architect of the PMO Ecosystem tracking 400k+ hours. Specialist in budget security and resource scaling.",
+      "Delivered ₹1.5–3 Cr+ cumulative business value, 30% engineering effort reduction, Looker Studio analytics across 150+ teams (2,300+ engineers), and mentored 20+ engineers.",
   },
 ];
 
 export const CONTACT = {
   heading: "Ready to Engineer the Future?",
   subtitle:
-    "Open for Director of Engineering, Principal Architect, and Strategic Advisory roles.",
+    "Open for Senior/Principal TPM, VP Engineering, Principal Architect, and Strategic Advisory roles · Bangalore, India (1-month notice).",
   email: "naga.chetu28@gmail.com",
   linkedin: "https://linkedin.com/in/nagachethan",
   github: "https://github.com/YenSeaT",
