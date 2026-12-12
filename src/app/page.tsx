@@ -1,4 +1,5 @@
 import { Navbar } from "@/components/Navbar";
+import { BackgroundLayer } from "@/components/BackgroundLayer";
 import { TypewriterHero } from "@/components/TypewriterHero";
 import { EvolutionShowcase } from "@/components/EvolutionShowcase";
 import { ChroniclesSection } from "@/components/ChroniclesSection";
@@ -6,14 +7,15 @@ import { CONTACT, EXPERTISE, METRICS } from "@/data/portfolio";
 
 export default function Home() {
   return (
-    <div className="min-h-screen bg-[var(--bg-primary)] text-[var(--text-primary)] transition-colors duration-300">
+    <div className="relative min-h-screen bg-[var(--bg-primary)] text-[var(--text-primary)] transition-colors duration-300">
+      <BackgroundLayer />
       <Navbar />
 
-      <main>
+      <main className="relative z-10">
         <TypewriterHero />
 
         {/* Key Metrics Bar */}
-        <section className="border-b border-[var(--border)] bg-[var(--bg-secondary)] py-12 transition-colors duration-300">
+        <section className="border-b border-[var(--border)] bg-[var(--bg-secondary)]/45 py-12 backdrop-blur-[2px] transition-colors duration-300">
           <div className="mx-auto grid max-w-7xl grid-cols-2 gap-5 px-6 md:grid-cols-4 lg:px-10">
             {METRICS.map((metric) => (
               <div
@@ -40,7 +42,7 @@ export default function Home() {
         {/* Core Competencies */}
         <section
           id="expertise"
-          className="border-b border-[var(--border)] bg-[var(--bg-primary)] py-24 transition-colors duration-300"
+          className="border-b border-[var(--border)] bg-transparent py-24 transition-colors duration-300"
         >
           <div className="mx-auto max-w-7xl px-6 lg:px-10">
             <div className="mb-12">
@@ -77,7 +79,7 @@ export default function Home() {
       {/* Footer / Contact */}
       <footer
         id="contact"
-        className="bg-[var(--bg-secondary)] py-20 transition-colors duration-300"
+        className="relative z-10 bg-[var(--bg-secondary)]/50 py-20 backdrop-blur-[2px] transition-colors duration-300"
       >
         <div className="mx-auto max-w-7xl px-6 text-center lg:px-10">
           <h2 className="mb-4 text-3xl font-extrabold tracking-tight text-[var(--text-primary)]">

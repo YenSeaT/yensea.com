@@ -74,3 +74,58 @@ html.dark {
 .animate-road-flow {
   animation: dashFlow 1.4s linear infinite;
 }
+
+@keyframes bgPulse {
+  0%,
+  100% {
+    opacity: 0.25;
+  }
+  50% {
+    opacity: 0.72;
+  }
+}
+
+.animate-bg-pulse {
+  animation: bgPulse 4.5s ease-in-out infinite;
+}
+
+@keyframes contourPulse {
+  0%,
+  100% {
+    opacity: 0.22;
+  }
+  50% {
+    opacity: 0.6;
+  }
+}
+
+.animate-contour-pulse {
+  animation: contourPulse 6s ease-in-out infinite;
+}
+
+@keyframes lightStreak {
+  0% {
+    stroke-dashoffset: 1800;
+  }
+  100% {
+    stroke-dashoffset: -400;
+  }
+}
+
+@keyframes lightStreakReverse {
+  0% {
+    stroke-dashoffset: -400;
+  }
+  100% {
+    stroke-dashoffset: 1800;
+  }
+}
+
+.animate-light-streak {
+  animation: lightStreak 9s ease-in-out infinite;
+}
+
+.animate-light-streak-reverse {
+  animation: lightStreakReverse 11s ease-in-out infinite;
+  animation-delay: -2.5s;
+}

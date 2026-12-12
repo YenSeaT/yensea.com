@@ -109,7 +109,7 @@ export function EvolutionShowcase() {
   return (
     <section
       id="journey"
-      className="relative overflow-hidden border-b border-[var(--border)] bg-[var(--bg-primary)] py-24 transition-colors duration-300"
+      className="relative overflow-hidden border-b border-[var(--border)] bg-transparent py-24 transition-colors duration-300"
     >
       <div className="mx-auto max-w-7xl px-6 lg:px-10">
         {/* Header + Mode Switcher */}
