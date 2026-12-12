@@ -6,10 +6,10 @@ export const TYPEWRITER_ROLES = [
 ];
 
 export const METRICS = [
-  { value: "400k+", label: "Eng. Hours Tracked" },
-  { value: "₹1.5–3 Cr+", label: "Business Value · 30% Efficiency" },
-  { value: "8 SOI", label: "Audits (7/8 Green · 1 Amber)" },
-  { value: "DAL A–D", label: "& DO-330 TQL-5 / TQL-4" },
+  { value: "400k+", label: "Eng. Hours Tracked", type: "hours" as const },
+  { value: "₹1.5–3 Cr+", label: "Business Value · 30% Efficiency", type: "value" as const },
+  { value: "8 SOI", label: "Audits", type: "soi" as const },
+  { value: "DAL A–D", label: "& 4× TQL-5 Toolchains (2026)", type: "dal" as const },
 ];
 
 export interface Milestone {
@@ -85,11 +85,11 @@ export const TIMELINE_MILESTONES: Milestone[] = [
     title: "The Signing Authority",
     org: "Airbus Group India",
     description:
-      "Senior Integration Lead & Technical Advisor for Flight Warning Systems (FWC SA NG). Delivered 2 zero-defect builds, 30% effort reduction, and 3 TQL-5 + 1 TQL-4 DO-330 tools.",
+      "Senior Integration Lead & Technical Advisor for Flight Warning Systems (FWC SA NG). Delivered 2 zero-defect builds, 30% effort reduction, and leading 4 toolchains towards TQL-5 qualification in 2026 (2 incremental + 2 newly developed).",
     lessonLabel: "The Status",
     lesson: '"Defining the strategy and signing off on safety."',
-    skills: ["Signing Authority (DAL A–D)", "ARINC 429 / 709 / 661", "DO-330 (TQL-5/4)", "GenAI Agents"],
-    achievements: ["Project of the Year (2024)", "8 SOI Audits (7/8 Green · 1 Amber)", "20+ Engineers Mentored"],
+    skills: ["Signing Authority (DAL A–D)", "ARINC 429 / 709 / 661", "4× TQL-5 Toolchains (2026)", "GenAI Agents"],
+    achievements: ["Project of the Year (2024)", "8 SOI Audits (7/8 Green · 1 Amber)", "4 TQL-5 Toolchains (2 New · 2 Incr.)"],
     highlight: true,
   },
 ];
@@ -134,8 +134,8 @@ export const CHRONICLES: Chronicle[] = [
         ],
       },
       {
-        heading: "DO-330 Toolchain: SCADE NG Checker",
-        body: "Leading DO-330 tool qualification for 3 TQL-5 tools and 1 TQL-4 tool. Delivered a TQL-5 Qualified Tool in 2 months performing 40 checks on 5,000 auto-generated files, verifying the SCADE-to-C pipeline.",
+        heading: "DO-330 Toolchain (2026): 4× TQL-5 Qualifications",
+        body: "Leading 4 toolchains towards DO-330 TQL-5 qualification in 2026—2 incremental toolchain upgrades and 2 newly developed toolchains (including SCADE NG Checker performing 40 checks across 5,000 auto-generated files).",
       },
     ],
   },
@@ -259,7 +259,7 @@ export const EDUCATION = [
 export const CERTIFICATIONS = [
   "DO-178B/C (DAL A–D)",
   "DO-254 Hardware Assurance",
-  "DO-330 (TQL-5 & TQL-4)",
+  "DO-330 (4× TQL-5 in 2026)",
   "EASA / FAA SOI Audits",
   "ARINC 653 RTOS",
   "ARINC 429 / 709 / 661",
@@ -271,7 +271,7 @@ export const EXPERTISE = [
   {
     title: "Regulatory Authority",
     description:
-      "Experienced across DAL A, B, C, and D systems with DO-330 TQL-5/TQL-4 tool qualifications. 8 EASA/FAA SOI Audits (4 Contributor, 3 Presenter, 1 Integration Lead) with 7/8 Green & 1 Amber (zero non-compliance).",
+      "Experienced across DAL A, B, C, and D systems—leading 4 toolchains towards DO-330 TQL-5 qualification in 2026 (2 incremental, 2 newly developed). 8 EASA/FAA SOI Audits (4 Contributor, 3 Presenter, 1 Integration Lead) with 7/8 Green & 1 Amber.",
   },
   {
     title: "Technical Architecture",

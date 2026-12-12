@@ -144,20 +144,33 @@ export function TypewriterHero() {
               <span>FWS // TELEMETRY</span>
               <span className="text-emerald-500">NOMINAL</span>
             </div>
-            <svg viewBox="0 0 240 150" className="mb-4 w-full">
+            <svg viewBox="0 0 240 150" className="mb-4 w-full overflow-visible">
               <circle cx="120" cy="75" r="56" fill="none" stroke="var(--border)" strokeDasharray="4 4" />
               <circle cx="120" cy="75" r="36" fill="none" stroke="var(--accent)" strokeOpacity="0.45" />
               <line x1="20" y1="75" x2="220" y2="75" stroke="var(--border)" />
               <line x1="120" y1="10" x2="120" y2="140" stroke="var(--border)" />
               <path
-                d="M 40 110 Q 120 35 200 50"
+                d="M 38 112 Q 120 35 202 48"
                 fill="none"
                 stroke="var(--accent)"
                 strokeWidth="2.5"
                 strokeDasharray="6 6"
                 className="animate-road-flow"
               />
-              <circle cx="200" cy="50" r="5" fill="var(--accent)" />
+              {/* 2014 Start Node */}
+              <circle cx="38" cy="112" r="4" fill="var(--bg-primary)" stroke="var(--accent)" strokeWidth="2" />
+              <text x="38" y="130" textAnchor="middle" fill="var(--text-secondary)" fontSize="10" fontWeight="bold" fontFamily="monospace">
+                2014
+              </text>
+              {/* Midpoint Milestones */}
+              <circle cx="94" cy="72" r="2.5" fill="var(--accent)" opacity="0.7" />
+              <circle cx="148" cy="50" r="2.5" fill="var(--accent)" opacity="0.7" />
+              {/* NOW Peak Node */}
+              <circle cx="202" cy="48" r="10" fill="var(--accent)" opacity="0.2" />
+              <circle cx="202" cy="48" r="5" fill="var(--accent)" />
+              <text x="202" y="32" textAnchor="middle" fill="var(--accent)" fontSize="10" fontWeight="bold" fontFamily="monospace">
+                NOW
+              </text>
             </svg>
             <div className="grid grid-cols-2 gap-2 font-mono text-[11px]">
               <div className="rounded-lg border border-[var(--border)] bg-[var(--bg-primary)] p-2.5">
