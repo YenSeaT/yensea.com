@@ -1,22 +1,36 @@
 @import "tailwindcss";
 
 :root {
-  --bg-dark: #0f1115;
-  --bg-card: #161b22;
-  --text-main: #e6edf3;
-  --text-muted: #8b949e;
+  --bg-primary: #f8fafc;
+  --bg-secondary: #ffffff;
+  --bg-tertiary: #f1f5f9;
+  --text-primary: #0f172a;
+  --text-secondary: #475569;
+  --accent: #0284c7;
+  --accent-hover: #0369a1;
+  --accent-soft: rgba(2, 132, 199, 0.1);
+  --border: #e2e8f0;
+  --road-asphalt: #cbd5e1;
+  --road-edge: #94a3b8;
+  --road-line: #0284c7;
+}
+
+html.dark {
+  --bg-primary: #0b0f17;
+  --bg-secondary: #121824;
+  --bg-tertiary: #192231;
+  --text-primary: #e6edf3;
+  --text-secondary: #94a3b8;
   --accent: #58a6ff;
   --accent-hover: #79c0ff;
-  --border: #30363d;
+  --accent-soft: rgba(88, 166, 255, 0.14);
+  --border: #263042;
+  --road-asphalt: #1e293b;
+  --road-edge: #334155;
+  --road-line: #58a6ff;
 }
 
 @theme inline {
-  --color-background: var(--bg-dark);
-  --color-surface: var(--bg-card);
-  --color-foreground: var(--text-main);
-  --color-muted: var(--text-muted);
-  --color-accent: var(--accent);
-  --color-border: var(--border);
   --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
   --font-mono: var(--font-jetbrains-mono), ui-monospace, SFMono-Regular, monospace;
 }
@@ -49,4 +63,14 @@
 
 .animate-modal-slide {
   animation: modalSlide 0.22s ease-out forwards;
+}
+
+@keyframes dashFlow {
+  to {
+    stroke-dashoffset: -28;
+  }
+}
+
+.animate-road-flow {
+  animation: dashFlow 1.4s linear infinite;
 }

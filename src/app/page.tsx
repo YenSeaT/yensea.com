@@ -1,33 +1,29 @@
 import { Navbar } from "@/components/Navbar";
 import { TypewriterHero } from "@/components/TypewriterHero";
+import { EvolutionShowcase } from "@/components/EvolutionShowcase";
 import { ChroniclesSection } from "@/components/ChroniclesSection";
-import {
-  CONTACT,
-  EXPERTISE,
-  METRICS,
-  TIMELINE_MILESTONES,
-} from "@/data/portfolio";
+import { CONTACT, EXPERTISE, METRICS } from "@/data/portfolio";
 
 export default function Home() {
   return (
-    <div className="min-h-screen bg-[#0f1115] text-[#e6edf3]">
+    <div className="min-h-screen bg-[var(--bg-primary)] text-[var(--text-primary)] transition-colors duration-300">
       <Navbar />
 
       <main>
         <TypewriterHero />
 
         {/* Key Metrics Bar */}
-        <section className="border-b border-[#30363d] bg-[#161b22] py-12">
-          <div className="mx-auto grid max-w-[1100px] grid-cols-2 gap-6 px-6 md:grid-cols-4">
+        <section className="border-b border-[var(--border)] bg-[var(--bg-secondary)] py-12 transition-colors duration-300">
+          <div className="mx-auto grid max-w-7xl grid-cols-2 gap-5 px-6 md:grid-cols-4 lg:px-10">
             {METRICS.map((metric) => (
               <div
                 key={metric.label}
-                className="rounded-lg border border-[#30363d] bg-[#0f1115] p-5 text-center"
+                className="rounded-2xl border border-[var(--border)] bg-[var(--bg-primary)] p-5 text-center transition-all hover:-translate-y-0.5 hover:border-[var(--accent)]"
               >
-                <div className="text-3xl font-extrabold text-[#58a6ff]">
+                <div className="text-3xl font-extrabold text-[var(--accent)]">
                   {metric.value}
                 </div>
-                <div className="mt-1 font-mono text-xs text-[#8b949e]">
+                <div className="mt-1 font-mono text-xs text-[var(--text-secondary)]">
                   {metric.label}
                 </div>
               </div>
@@ -35,91 +31,40 @@ export default function Home() {
           </div>
         </section>
 
-        {/* Section 1: The Evolution */}
-        <section id="journey" className="border-b border-[#30363d] bg-[#0f1115] py-20">
-          <div className="mx-auto max-w-[1100px] px-6">
-            <div className="mb-12">
-              <p className="mb-2 font-mono text-xs uppercase tracking-widest text-[#58a6ff]">
-                Career Trajectory
-              </p>
-              <h2 className="text-3xl font-extrabold tracking-tight text-[#e6edf3]">
-                The Evolution
-              </h2>
-            </div>
+        {/* Interactive Evolution Progression Showcase */}
+        <EvolutionShowcase />
 
-            <div className="relative space-y-8 border-l border-[#30363d] pl-6 sm:pl-8">
-              {TIMELINE_MILESTONES.map((item) => (
-                <div key={item.year} className="relative">
-                  <span
-                    className={`absolute -left-[31px] top-1.5 h-3.5 w-3.5 rounded-full border-2 sm:-left-[39px] ${
-                      item.highlight
-                        ? "border-[#58a6ff] bg-[#58a6ff] shadow-[0_0_12px_rgba(88,166,255,0.8)]"
-                        : "border-[#58a6ff] bg-[#0f1115]"
-                    }`}
-                  />
-
-                  <div
-                    className={`rounded-xl border p-6 transition-colors ${
-                      item.highlight
-                        ? "border-[#58a6ff]/60 bg-[#161b22] shadow-[0_0_24px_rgba(88,166,255,0.08)]"
-                        : "border-[#30363d] bg-[#161b22]/60 hover:border-[#58a6ff]/40"
-                    }`}
-                  >
-                    <div className="mb-2 flex flex-wrap items-center gap-3">
-                      <span className="rounded bg-[#0f1115] px-2.5 py-0.5 font-mono text-xs font-bold text-[#58a6ff]">
-                        {item.year}
-                      </span>
-                      <h3 className="text-lg font-bold text-[#e6edf3]">
-                        {item.title}
-                      </h3>
-                      {item.org && (
-                        <span className="font-mono text-xs text-[#8b949e]">
-                          — {item.org}
-                        </span>
-                      )}
-                    </div>
-
-                    <p className="mb-3 text-sm leading-relaxed text-[#8b949e]">
-                      {item.description}
-                    </p>
-                    <p className="text-sm text-[#e6edf3]">
-                      <strong className="font-mono text-xs uppercase tracking-wider text-[#58a6ff]">
-                        {item.lessonLabel}:{" "}
-                      </strong>
-                      <span className="italic">{item.lesson}</span>
-                    </p>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
-        </section>
-
-        {/* Section 2: The Chronicles */}
+        {/* The Chronicles */}
         <ChroniclesSection />
 
-        {/* Section 3: Core Competencies */}
-        <section id="expertise" className="border-b border-[#30363d] bg-[#0f1115] py-20">
-          <div className="mx-auto max-w-[1100px] px-6">
+        {/* Core Competencies */}
+        <section
+          id="expertise"
+          className="border-b border-[var(--border)] bg-[var(--bg-primary)] py-24 transition-colors duration-300"
+        >
+          <div className="mx-auto max-w-7xl px-6 lg:px-10">
             <div className="mb-12">
-              <p className="mb-2 font-mono text-xs uppercase tracking-widest text-[#58a6ff]">
+              <p className="mb-2 font-mono text-xs uppercase tracking-widest text-[var(--accent)]">
                 Capabilities
               </p>
-              <h2 className="text-3xl font-extrabold tracking-tight text-[#e6edf3]">
+              <h2 className="text-3xl font-extrabold tracking-tight text-[var(--text-primary)] sm:text-4xl">
                 Core Competencies
               </h2>
             </div>
 
             <div className="grid gap-6 md:grid-cols-3">
-              {EXPERTISE.map((skill) => (
+              {EXPERTISE.map((skill, idx) => (
                 <div
                   key={skill.title}
-                  className="rounded-xl border border-[#30363d] bg-[#161b22] p-6 transition-colors hover:border-[#58a6ff]/50"
+                  className="rounded-2xl border border-[var(--border)] bg-[var(--bg-secondary)] p-6 transition-all hover:-translate-y-0.5 hover:border-[var(--accent)]"
                 >
-                  <h3 className="mb-3 font-mono text-base font-bold text-[#58a6ff]">
+                  <div className="mb-4 font-mono text-xs font-bold text-[var(--accent)]">
+                    {`0${idx + 1} //`}
+                  </div>
+                  <h3 className="mb-3 font-mono text-base font-bold text-[var(--text-primary)]">
                     {skill.title}
                   </h3>
-                  <p className="text-sm leading-relaxed text-[#8b949e]">
+                  <p className="text-sm leading-relaxed text-[var(--text-secondary)]">
                     {skill.description}
                   </p>
                 </div>
@@ -130,41 +75,60 @@ export default function Home() {
       </main>
 
       {/* Footer / Contact */}
-      <footer id="contact" className="bg-[#161b22] py-20">
-        <div className="mx-auto max-w-[1100px] px-6 text-center">
-          <h2 className="mb-4 text-3xl font-extrabold tracking-tight text-[#e6edf3]">
+      <footer
+        id="contact"
+        className="bg-[var(--bg-secondary)] py-20 transition-colors duration-300"
+      >
+        <div className="mx-auto max-w-7xl px-6 text-center lg:px-10">
+          <h2 className="mb-4 text-3xl font-extrabold tracking-tight text-[var(--text-primary)]">
             {CONTACT.heading}
           </h2>
-          <p className="mx-auto mb-8 max-w-xl text-sm leading-relaxed text-[#8b949e] sm:text-base">
+          <p className="mx-auto mb-8 max-w-xl text-sm leading-relaxed text-[var(--text-secondary)] sm:text-base">
             {CONTACT.subtitle}
           </p>
 
-          <div className="mb-12 flex flex-wrap items-center justify-center gap-4">
+          <div className="mb-12 flex flex-wrap items-center justify-center gap-3.5">
             <a
               href={`mailto:${CONTACT.email}`}
-              className="rounded-md bg-[#58a6ff] px-6 py-3 text-sm font-semibold text-[#0f1115] transition-colors hover:bg-[#79c0ff]"
+              className="rounded-lg bg-[var(--accent)] px-6 py-3 text-sm font-semibold text-white transition-colors hover:bg-[var(--accent-hover)] dark:text-[#0b0f17]"
             >
               {CONTACT.email}
+            </a>
+            <a
+              href={CONTACT.github}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="rounded-lg border border-[var(--border)] bg-[var(--bg-primary)] px-5 py-3 text-sm font-semibold text-[var(--text-primary)] transition-colors hover:border-[var(--accent)]"
+            >
+              GitHub ↗
             </a>
             <a
               href={CONTACT.linkedin}
               target="_blank"
               rel="noopener noreferrer"
-              className="rounded-md border border-[#30363d] bg-[#0f1115] px-6 py-3 text-sm font-semibold text-[#e6edf3] transition-colors hover:border-[#58a6ff]"
+              className="rounded-lg border border-[var(--border)] bg-[var(--bg-primary)] px-5 py-3 text-sm font-semibold text-[var(--text-primary)] transition-colors hover:border-[var(--accent)]"
             >
-              LinkedIn
+              LinkedIn ↗
             </a>
             <a
               href={CONTACT.resumeUrl}
               target="_blank"
               rel="noopener noreferrer"
-              className="rounded-md border border-[#30363d] bg-[#0f1115] px-6 py-3 font-mono text-xs font-semibold text-[#8b949e] transition-colors hover:border-[#58a6ff] hover:text-[#e6edf3]"
+              className="rounded-lg border border-[var(--border)] bg-[var(--bg-tertiary)] px-5 py-3 font-mono text-xs font-semibold text-[var(--text-secondary)] transition-colors hover:border-[var(--accent)] hover:text-[var(--text-primary)]"
             >
               Resume (PDF)
             </a>
+            <a
+              href={CONTACT.detailedResumeUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="rounded-lg border border-[var(--border)] bg-[var(--bg-tertiary)] px-5 py-3 font-mono text-xs font-semibold text-[var(--text-secondary)] transition-colors hover:border-[var(--accent)] hover:text-[var(--text-primary)]"
+            >
+              Detailed CV (PDF)
+            </a>
           </div>
 
-          <p className="border-t border-[#30363d] pt-8 font-mono text-xs text-[#8b949e]">
+          <p className="border-t border-[var(--border)] pt-8 font-mono text-xs text-[var(--text-secondary)]">
             © 2026 Yensea. Built by Naga Chethan P M.
           </p>
         </div>

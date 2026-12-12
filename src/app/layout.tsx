@@ -28,9 +28,9 @@ export default function RootLayout({
   return (
     <html
       lang="en"
-      className={`${inter.variable} ${jetbrainsMono.variable} scroll-smooth antialiased`}
+      className={`${inter.variable} ${jetbrainsMono.variable} dark scroll-smooth antialiased`}
     >
-      <body className="min-h-screen bg-[#0f1115] text-[#e6edf3] font-sans selection:bg-[#58a6ff]/30 selection:text-[#e6edf3]">
+      <body className="min-h-screen bg-[var(--bg-primary)] text-[var(--text-primary)] font-sans transition-colors duration-300 selection:bg-[var(--accent-soft)]">
         {children}
       </body>
     </html>
