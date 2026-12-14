@@ -5,7 +5,7 @@ import { CONTACT, TYPEWRITER_ROLES } from "@/data/portfolio";
 
 export function TypewriterHero() {
   const [roleIndex, setRoleIndex] = useState(0);
-  const [displayed, setDisplayed] = useState("");
+  const [displayed, setDisplayed] = useState(TYPEWRITER_ROLES[0]);
   const [isDeleting, setIsDeleting] = useState(false);
 
   useEffect(() => {
