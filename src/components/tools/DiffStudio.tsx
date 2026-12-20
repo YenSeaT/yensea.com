@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ExcelDiffView } from "@/components/tools/ExcelDiffView";
 import { FolderCompareView } from "@/components/tools/FolderCompareView";
 import { ThreeWayMergeView } from "@/components/tools/ThreeWayMergeView";
+import { HexDiffView } from "@/components/tools/HexDiffView";
 import { DocsExtractDiffView, ImageDiffView } from "@/components/tools/UniversalMediaDocsDiff";
 import { clearDraft, loadDraft, saveDraft, type DraftPayload } from "@/lib/draftStore";
 import { buildTextDiffHtmlReport, triggerDownload } from "@/lib/diffReport";
@@ -22,7 +23,7 @@ import {
   type WordSegment,
 } from "@/lib/diffEngine";
 
-type ToolMode = "text" | "3way" | "html" | "excel" | "folders" | "images" | "docs";
+type ToolMode = "text" | "3way" | "html" | "excel" | "folders" | "images" | "docs" | "hex";
 type DiffLayout = "split" | "vertical" | "inline";
 type FilterMode = "all" | "context" | "diffs" | "same";
 type HtmlMode = "visible" | "formatted" | "raw" | "preview";
@@ -839,6 +840,7 @@ export function DiffStudio() {
                 { id: "folders", label: "Folders / ZIP" },
                 { id: "images", label: "Images" },
                 { id: "docs", label: "DOCX / PDF" },
+                { id: "hex", label: "Hex" },
               ] as const
             ).map((m) => (
               <button
@@ -869,7 +871,7 @@ export function DiffStudio() {
             </select>
           )}
 
-          {mode !== "excel" && mode !== "folders" && mode !== "images" && mode !== "docs" && mode !== "3way" && (
+          {mode !== "excel" && mode !== "folders" && mode !== "images" && mode !== "docs" && mode !== "3way" && mode !== "hex" && (
             <>
               {/* Layout: Split | Vertical | Inline */}
               <div className="inline-flex rounded-md border border-[var(--t-border)] bg-[var(--t-surface-2)] p-0.5">
@@ -936,7 +938,7 @@ export function DiffStudio() {
         </div>
 
         {/* Right Toolbar Controls */}
-        {mode !== "excel" && mode !== "folders" && mode !== "images" && mode !== "docs" && mode !== "3way" && (
+        {mode !== "excel" && mode !== "folders" && mode !== "images" && mode !== "docs" && mode !== "3way" && mode !== "hex" && (
           <div className="flex flex-wrap items-center gap-1.5">
             {/* Prev / Next Diff */}
             <div className="inline-flex items-center rounded-md border border-[var(--t-border)] bg-[var(--t-surface-2)]">
@@ -1137,7 +1139,7 @@ export function DiffStudio() {
       )}
 
       {/* Actionable Breadcrumb Path Bar (Jenkins / Google Drive style) */}
-      {mode !== "excel" && mode !== "folders" && mode !== "images" && mode !== "docs" && mode !== "3way" && (
+      {mode !== "excel" && mode !== "folders" && mode !== "images" && mode !== "docs" && mode !== "3way" && mode !== "hex" && (
         <div className="flex shrink-0 items-center justify-between gap-4 border-b border-[var(--t-border-subtle)] bg-[var(--t-surface-2)]/60 px-3 py-1 font-mono text-[10px] text-[var(--t-text-muted)]">
           <div className="flex min-w-0 items-center gap-1.5 truncate">
             <span className="rounded bg-[var(--t-surface-3)] px-1 text-[9px] font-bold">L</span>
@@ -1167,7 +1169,7 @@ export function DiffStudio() {
       )}
 
       {/* Find Bar (Ctrl+F) */}
-      {mode !== "excel" && mode !== "folders" && mode !== "images" && mode !== "docs" && mode !== "3way" && showFind && (
+      {mode !== "excel" && mode !== "folders" && mode !== "images" && mode !== "docs" && mode !== "3way" && mode !== "hex" && showFind && (
         <div className="flex shrink-0 items-center gap-2 border-b border-[var(--t-border)] bg-[var(--t-surface-2)] px-3 py-1.5 text-xs">
           <input
             ref={findInputRef}
@@ -1201,7 +1203,7 @@ export function DiffStudio() {
       )}
 
       {/* Rules Strip */}
-      {mode !== "excel" && mode !== "folders" && mode !== "images" && mode !== "docs" && mode !== "3way" && showRules && (
+      {mode !== "excel" && mode !== "folders" && mode !== "images" && mode !== "docs" && mode !== "3way" && mode !== "hex" && showRules && (
         <div className="flex shrink-0 flex-wrap items-center gap-4 border-b border-[var(--t-border)] bg-[var(--t-surface-2)] px-4 py-2 text-[11px]">
           {(
             [
@@ -1249,6 +1251,10 @@ export function DiffStudio() {
         <ThreeWayMergeView />
       </div>
 
+      <div className={mode === "hex" ? "flex min-h-0 flex-1 flex-col overflow-hidden" : "hidden"}>
+        <HexDiffView />
+      </div>
+
       <div className={mode === "images" ? "flex min-h-0 flex-1 flex-col overflow-hidden" : "hidden"}>
         <ImageDiffView />
       </div>
@@ -1268,7 +1274,7 @@ export function DiffStudio() {
         />
       </div>
 
-      {mode !== "excel" && mode !== "folders" && mode !== "images" && mode !== "docs" && mode !== "3way" && mode === "html" && htmlMode === "preview" ? (
+      {mode !== "excel" && mode !== "folders" && mode !== "images" && mode !== "docs" && mode !== "3way" && mode !== "hex" && mode === "html" && htmlMode === "preview" ? (
         <div
           className={`flex min-h-0 min-w-0 flex-1 overflow-hidden ${
             layout === "vertical"
@@ -1304,7 +1310,7 @@ export function DiffStudio() {
             );
           })}
         </div>
-      ) : mode !== "excel" && mode !== "folders" && mode !== "images" && mode !== "docs" && mode !== "3way" ? (
+      ) : mode !== "excel" && mode !== "folders" && mode !== "images" && mode !== "docs" && mode !== "3way" && mode !== "hex" ? (
         <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
           <div className="relative flex min-h-0 min-w-0 flex-1 overflow-hidden">
             {layout === "inline" && !editMode ? (
@@ -1472,7 +1478,7 @@ export function DiffStudio() {
 
       {/* STATUS BAR */}
       <footer className="flex h-6 shrink-0 items-center justify-between border-t border-[var(--t-border)] bg-[var(--t-surface-2)] px-3 font-mono text-[10px] text-[var(--t-text-muted)]">
-        {mode !== "excel" && mode !== "folders" && mode !== "images" && mode !== "docs" && mode !== "3way" ? (
+        {mode !== "excel" && mode !== "folders" && mode !== "images" && mode !== "docs" && mode !== "3way" && mode !== "hex" ? (
           <>
             <div className="flex items-center gap-3">
               <span className="text-emerald-600 dark:text-emerald-400">
@@ -1509,6 +1515,11 @@ export function DiffStudio() {
         ) : mode === "excel" ? (
           <>
             <div>Excel / CSV Side-by-Side · Arrows navigate · Enter/dbl-click edits</div>
+            <div>100% local in browser RAM</div>
+          </>
+        ) : mode === "hex" ? (
+          <>
+            <div>Binary / Hex Diff · Offset · 16 Bytes/Row · ASCII · Jump to Hex Offset</div>
             <div>100% local in browser RAM</div>
           </>
         ) : mode === "3way" ? (
