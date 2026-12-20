@@ -1,4 +1,4 @@
-export type ToolCategory = "Comparison" | "Documents" | "Aerospace";
+export type ToolCategory = "Comparison" | "Documents" | "Aerospace" | "Diagrams";
 
 export interface ToolCatalogItem {
   id: string;
@@ -55,20 +55,38 @@ export const TOOLS_CATALOG: ToolCatalogItem[] = [
     icon: "pdf",
   },
   {
-    id: "aerospace-studio",
-    href: "/tools/aerospace",
-    shortName: "Aero & Diagrams",
-    name: "Aerospace & Architecture Studio",
+    id: "bitscope",
+    href: "/tools/bitscope",
+    shortName: "BitScope",
+    name: "BitScope — Protocol & Bitfield Decoder",
     category: "Aerospace",
-    summary: "ARINC 429 & IEEE-754 word decoder plus local Mermaid SVG/PNG workbench.",
+    summary: "100% offline ARINC 429, CAN / CAN FD (+ .dbc), UDS (ISO 14229), custom bitfields & CRC-8/16/32.",
     description:
-      "Decode 32-bit ARINC 429 labels (bit-reversed octal, SDI, SSM, parity) and IEEE-754 floats offline, and export Mermaid architecture diagrams without a cloud account.",
-    replaces: "Lucidchart / Online Bit Decoders",
-    engine: "Native Bitwise + Mermaid Strict",
+      "Decode and encode 32-bit ARINC 429 words, Classical CAN & CAN FD frames with local .dbc import, ISO 14229 UDS requests/responses/DTCs, and custom BigInt bitfield schemas with live CRC utilities.",
+    replaces: "CANalyzer Quick View / Online Decoders",
+    engine: "Native BigInt + Local .dbc Parser",
+    privacy: "Zero Upload · Offline Verified",
+    status: "Flagship",
+    tags: ["bitscope", "arinc", "429", "can", "canfd", "dbc", "uds", "iso14229", "dtc", "bitfield", "crc", "hex", "avionics", "automotive"],
+    accentColor: "#0891b2",
+    icon: "aerospace",
+    defaultPinned: true,
+  },
+  {
+    id: "mermaid-studio",
+    href: "/tools/mermaid",
+    shortName: "Mermaid Studio",
+    name: "Mermaid Diagram Studio",
+    category: "Diagrams",
+    summary: "Standalone local Mermaid editor with aerospace templates, live theme sync, zoom & crisp SVG/PNG export.",
+    description:
+      "Draft flowcharts, UDS sequence diagrams, flight-mode state machines, and system architectures completely offline—with auto-save, zoom, fullscreen preview, and 1×/2×/4× PNG export.",
+    replaces: "Lucidchart / mermaid.live",
+    engine: "Mermaid Strict (100% Local)",
     privacy: "Zero Upload · Offline Ready",
     status: "Ready",
-    tags: ["arinc", "429", "avionics", "ieee754", "float", "hex", "binary", "mermaid", "diagram", "svg", "png"],
-    accentColor: "#0891b2",
+    tags: ["mermaid", "diagram", "flowchart", "sequence", "state", "architecture", "svg", "png"],
+    accentColor: "#7c3aed",
     icon: "aerospace",
   },
 ];
@@ -78,4 +96,5 @@ export const TOOL_CATEGORIES: ("All" | ToolCategory)[] = [
   "Comparison",
   "Documents",
   "Aerospace",
+  "Diagrams",
 ];
