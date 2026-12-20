@@ -1,6 +1,7 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import JSZip from "jszip";
 import { computeAlignedDiff, type DiffOptions } from "@/lib/diffEngine";
 import { exportFolderReportZip, triggerDownload } from "@/lib/diffReport";
 
@@ -8,6 +9,7 @@ interface VirtualFile {
   relPath: string;
   size: number;
   text?: string;
+  bytes?: Uint8Array;
   file?: File;
 }
 
@@ -16,6 +18,7 @@ interface FolderEntry {
   status: "same" | "modified" | "left-only" | "right-only";
   left: VirtualFile | null;
   right: VirtualFile | null;
+  hashChecked?: boolean;
 }
 
 interface FolderCompareViewProps {
@@ -53,8 +56,26 @@ function formatBytes(n: number | null): string {
 async function readVirtualText(vf: VirtualFile | null): Promise<string> {
   if (!vf) return "";
   if (vf.text !== undefined) return vf.text;
+  if (vf.bytes) return new TextDecoder("utf-8", { fatal: false }).decode(vf.bytes);
   if (vf.file) return vf.file.text();
   return "";
+}
+
+async function sha256Hex(vf: VirtualFile): Promise<string> {
+  let buf: ArrayBuffer;
+  if (vf.bytes) {
+    buf = vf.bytes.buffer.slice(vf.bytes.byteOffset, vf.bytes.byteOffset + vf.bytes.byteLength) as ArrayBuffer;
+  } else if (vf.text !== undefined) {
+    buf = new TextEncoder().encode(vf.text).buffer as ArrayBuffer;
+  } else if (vf.file) {
+    buf = await vf.file.arrayBuffer();
+  } else {
+    return "";
+  }
+  const digest = await crypto.subtle.digest("SHA-256", buf);
+  return Array.from(new Uint8Array(digest))
+    .map((b) => b.toString(16).padStart(2, "0"))
+    .join("");
 }
 
 function buildSampleFolders(): {
@@ -66,44 +87,45 @@ function buildSampleFolders(): {
   const left: VirtualFile[] = [
     {
       relPath: "config/fws.json",
-      size: 118,
+      size: 64,
       text: `{\n  "partition": "A653-A",\n  "heartbeatMs": 50,\n  "dal": "DAL-A"\n}\n`,
     },
     {
       relPath: "reports/flight-test.html",
-      size: 162,
+      size: 109,
       text: `<!doctype html><html><body><h1>Test Summary</h1><p>Status: Pending Review</p><p>Margin: 14.2%</p></body></html>`,
     },
     {
       relPath: "docs/icd-overview.md",
-      size: 68,
+      size: 59,
       text: `# FWS Interface Control\n\nARINC 429 & ARINC 653 baseline v2.4.\n`,
     },
     {
       relPath: "legacy/old-flag.cfg",
-      size: 32,
+      size: 27,
       text: `LEGACY_COMPAT=true\nDEBUG=1\n`,
     },
   ];
   const right: VirtualFile[] = [
     {
       relPath: "config/fws.json",
-      size: 121,
+      size: 64,
+      // Same size (64 bytes) as left! Demonstrates why SHA-256 mode beats size-only check.
       text: `{\n  "partition": "A653-B",\n  "heartbeatMs": 25,\n  "dal": "DAL-A"\n}\n`,
     },
     {
       relPath: "reports/flight-test.html",
-      size: 170,
+      size: 103,
       text: `<!doctype html><html><body><h1>Test Summary</h1><p>Status: Approved</p><p>Margin: 18.7%</p></body></html>`,
     },
     {
       relPath: "docs/icd-overview.md",
-      size: 68,
+      size: 59,
       text: `# FWS Interface Control\n\nARINC 429 & ARINC 653 baseline v2.4.\n`,
     },
     {
       relPath: "tests/soi4-check.log",
-      size: 56,
+      size: 54,
       text: `[PASS] Timing margin >= 15%\n[PASS] Zero partition faults\n`,
     },
   ];
@@ -118,7 +140,11 @@ export function FolderCompareView({ onOpenFileInDiff }: FolderCompareViewProps) 
   const [excludes, setExcludes] = useState(DEFAULT_EXCLUDES);
   const [filter, setFilter] = useState<"all" | "modified" | "orphans" | "same">("all");
   const [search, setSearch] = useState("");
+  const [compareMode, setCompareMode] = useState<"fast" | "sha256">("sha256");
+  const [hashResults, setHashResults] = useState<Record<string, boolean>>({});
+  const [hashing, setHashing] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   const excludeTokens = useMemo(
     () =>
@@ -136,6 +162,8 @@ export function FolderCompareView({ onOpenFileInDiff }: FolderCompareViewProps) 
 
   const handleFolderPick = (files: FileList | null, side: "left" | "right") => {
     if (!files?.length) return;
+    setError(null);
+    setHashResults({});
     const firstPath = files[0].webkitRelativePath || files[0].name;
     const rootName = firstPath.includes("/") ? firstPath.split("/")[0] : side;
     const list: VirtualFile[] = Array.from(files).map((file) => ({
@@ -152,7 +180,40 @@ export function FolderCompareView({ onOpenFileInDiff }: FolderCompareViewProps) 
     }
   };
 
+  const handleZipPick = async (file: File | undefined, side: "left" | "right") => {
+    if (!file) return;
+    setError(null);
+    setHashResults({});
+    setBusy(true);
+    try {
+      const zip = await JSZip.loadAsync(await file.arrayBuffer());
+      const list: VirtualFile[] = [];
+      const entries = Object.values(zip.files).filter((zf) => !zf.dir);
+      for (const zf of entries) {
+        const bytes = await zf.async("uint8array");
+        list.push({
+          relPath: zf.name,
+          size: bytes.byteLength,
+          bytes,
+        });
+      }
+      if (side === "left") {
+        setLeftName(`[ZIP] ${file.name}`);
+        setLeftFiles(list);
+      } else {
+        setRightName(`[ZIP] ${file.name}`);
+        setRightFiles(list);
+      }
+    } catch {
+      setError(`Could not open ZIP archive: ${file.name}`);
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const loadSampleFolders = () => {
+    setError(null);
+    setHashResults({});
     const sample = buildSampleFolders();
     setLeftName(sample.leftName);
     setRightName(sample.rightName);
@@ -160,30 +221,86 @@ export function FolderCompareView({ onOpenFileInDiff }: FolderCompareViewProps) 
     setRightFiles(sample.right);
   };
 
-  const entries = useMemo<FolderEntry[]>(() => {
+  // Base pairs before async SHA-256 verification
+  const basePairs = useMemo(() => {
     if (!leftFiles.length && !rightFiles.length) return [];
     const lMap = new Map<string, VirtualFile>();
     const rMap = new Map<string, VirtualFile>();
-    for (const f of leftFiles) if (!isExcluded(f.relPath)) lMap.set(f.relPath, f);
-    for (const f of rightFiles) if (!isExcluded(f.relPath)) rMap.set(f.relPath, f);
-
+    for (const f of leftFiles) {
+      if (!excludeTokens.some((tok) => f.relPath.toLowerCase().split("/").includes(tok))) {
+        lMap.set(f.relPath, f);
+      }
+    }
+    for (const f of rightFiles) {
+      if (!excludeTokens.some((tok) => f.relPath.toLowerCase().split("/").includes(tok))) {
+        rMap.set(f.relPath, f);
+      }
+    }
     const allPaths = Array.from(new Set([...lMap.keys(), ...rMap.keys()])).sort();
-    return allPaths.map((relPath) => {
-      const l = lMap.get(relPath) ?? null;
-      const r = rMap.get(relPath) ?? null;
-      if (l && !r) return { relPath, status: "left-only", left: l, right: null };
-      if (!l && r) return { relPath, status: "right-only", left: null, right: r };
-      // Fast equality check (for virtual sample text compare content; for real files compare size + mtime fallback)
+    return allPaths.map((relPath) => ({
+      relPath,
+      left: lMap.get(relPath) ?? null,
+      right: rMap.get(relPath) ?? null,
+    }));
+  }, [leftFiles, rightFiles, excludeTokens]);
+
+  // Run Web Crypto SHA-256 comparison when Accurate mode is enabled for same-size pairs
+  useEffect(() => {
+    if (compareMode !== "sha256" || basePairs.length === 0) return;
+    if (typeof crypto === "undefined" || !crypto.subtle) return;
+    let cancelled = false;
+    const toHash = basePairs.filter(
+      (p) => p.left && p.right && p.left.size === p.right.size && !(p.relPath in hashResults)
+    );
+    if (toHash.length === 0) return;
+
+    const run = async () => {
+      setHashing(true);
+      const next: Record<string, boolean> = {};
+      for (const p of toHash) {
+        if (cancelled) return;
+        try {
+          const [hl, hr] = await Promise.all([sha256Hex(p.left!), sha256Hex(p.right!)]);
+          next[p.relPath] = hl === hr;
+        } catch {
+          next[p.relPath] = p.left!.size === p.right!.size;
+        }
+      }
+      if (!cancelled) {
+        setHashResults((prev) => ({ ...prev, ...next }));
+        setHashing(false);
+      }
+    };
+    void run();
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [compareMode, basePairs]);
+
+  const entries = useMemo<FolderEntry[]>(() => {
+    return basePairs.map(({ relPath, left, right }) => {
+      if (left && !right) return { relPath, status: "left-only", left, right: null };
+      if (!left && right) return { relPath, status: "right-only", left: null, right };
       let same = false;
-      if (l!.text !== undefined && r!.text !== undefined) {
-        same = l!.text === r!.text;
-      } else if (l!.size === r!.size) {
+      if (left!.text !== undefined && right!.text !== undefined) {
+        same = left!.text === right!.text;
+      } else if (left!.size !== right!.size) {
+        same = false;
+      } else if (compareMode === "sha256" && relPath in hashResults) {
+        same = hashResults[relPath];
+      } else {
         same = true;
       }
-      return { relPath, status: same ? "same" : "modified", left: l, right: r };
+      return {
+        relPath,
+        status: same ? "same" : "modified",
+        left,
+        right,
+        hashChecked: compareMode === "sha256" && relPath in hashResults,
+      };
     });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [leftFiles, rightFiles, excludeTokens]);
+  }, [basePairs, compareMode, hashResults]);
 
   const counts = useMemo(
     () => ({
@@ -198,13 +315,15 @@ export function FolderCompareView({ onOpenFileInDiff }: FolderCompareViewProps) 
   const visibleEntries = useMemo(() => {
     const q = search.trim().toLowerCase();
     return entries.filter((e) => {
+      if (isExcluded(e.relPath)) return false;
       if (filter === "modified" && e.status !== "modified") return false;
       if (filter === "orphans" && e.status !== "left-only" && e.status !== "right-only") return false;
       if (filter === "same" && e.status !== "same") return false;
       if (q && !e.relPath.toLowerCase().includes(q)) return false;
       return true;
     });
-  }, [entries, filter, search]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [entries, filter, search, excludeTokens]);
 
   const openEntry = async (entry: FolderEntry) => {
     const lText = await readVirtualText(entry.left);
@@ -248,7 +367,12 @@ export function FolderCompareView({ onOpenFileInDiff }: FolderCompareViewProps) 
         rightName || "Right",
         zipEntries
       );
-      triggerDownload(blob, `folder-diff-${leftName || "left"}-vs-${rightName || "right"}.zip`);
+      triggerDownload(
+        blob,
+        `folder-diff-${(leftName || "left").replace(/[^a-zA-Z0-9._-]/g, "_")}-vs-${(
+          rightName || "right"
+        ).replace(/[^a-zA-Z0-9._-]/g, "_")}.zip`
+      );
     } finally {
       setBusy(false);
     }
@@ -256,31 +380,45 @@ export function FolderCompareView({ onOpenFileInDiff }: FolderCompareViewProps) 
 
   return (
     <div className="flex min-h-0 flex-1 flex-col bg-[var(--t-bg)]">
-      {/* Folder Loader Strip */}
+      {/* Folder / Archive Loader Strip */}
       <div className="grid shrink-0 items-center gap-2 border-b border-[var(--t-border)] bg-[var(--t-surface)] px-3 py-2 sm:grid-cols-12">
         {(["left", "right"] as const).map((side) => {
           const isLeft = side === "left";
           const name = isLeft ? leftName : rightName;
           const count = isLeft ? leftFiles.length : rightFiles.length;
           return (
-            <label
+            <div
               key={side}
-              className="flex cursor-pointer items-center justify-between gap-2 rounded-lg border border-dashed border-[var(--t-border)] bg-[var(--t-surface-2)] px-3 py-1.5 text-xs hover:border-[var(--t-accent)] sm:col-span-5"
+              className="flex items-center justify-between gap-2 rounded-lg border border-dashed border-[var(--t-border)] bg-[var(--t-surface-2)] px-2.5 py-1.5 text-xs sm:col-span-5"
             >
-              <span className="truncate font-mono text-[11px] text-[var(--t-text)]">
-                {name ? `${name} (${count} files)` : `Select ${side} folder`}
+              <span className="min-w-0 flex-1 truncate font-mono text-[11px] text-[var(--t-text)]">
+                <strong className="mr-1.5 text-[var(--t-text-faint)]">
+                  {isLeft ? "L" : "R"}
+                </strong>
+                {name ? `${name} (${count})` : `Select ${side} folder or .zip`}
               </span>
-              <span className="shrink-0 font-mono text-[10px] text-[var(--t-accent)]">
-                Pick Folder
-              </span>
-              <input
-                type="file"
-                multiple
-                webkitdirectory=""
-                className="hidden"
-                onChange={(e) => handleFolderPick(e.target.files, side)}
-              />
-            </label>
+              <div className="flex shrink-0 items-center gap-1">
+                <label className="cursor-pointer rounded border border-[var(--t-border)] bg-[var(--t-surface)] px-2 py-0.5 font-mono text-[10px] text-[var(--t-accent)] hover:border-[var(--t-accent)]">
+                  Folder
+                  <input
+                    type="file"
+                    multiple
+                    webkitdirectory=""
+                    className="hidden"
+                    onChange={(e) => handleFolderPick(e.target.files, side)}
+                  />
+                </label>
+                <label className="cursor-pointer rounded border border-[var(--t-border)] bg-[var(--t-surface)] px-2 py-0.5 font-mono text-[10px] text-[var(--t-text-muted)] hover:border-[var(--t-accent)] hover:text-[var(--t-text)]">
+                  .zip
+                  <input
+                    type="file"
+                    accept=".zip,application/zip"
+                    className="hidden"
+                    onChange={(e) => void handleZipPick(e.target.files?.[0], side)}
+                  />
+                </label>
+              </div>
+            </div>
           );
         })}
 
@@ -295,14 +433,21 @@ export function FolderCompareView({ onOpenFileInDiff }: FolderCompareViewProps) 
         </div>
       </div>
 
+      {error && (
+        <div className="border-b border-red-500/30 bg-red-500/10 px-4 py-1.5 font-mono text-xs text-red-500">
+          {error}
+        </div>
+      )}
+
       {entries.length === 0 ? (
         <div className="flex flex-1 flex-col items-center justify-center p-8 text-center">
           <div className="text-sm font-semibold text-[var(--t-text)]">
-            Local Folder Comparison (WinMerge / Beyond Compare Style)
+            Folder &amp; ZIP Archive Comparison
           </div>
           <p className="mt-1 max-w-md text-xs text-[var(--t-text-muted)]">
-            Compare two folders completely in your browser, click any modified file to open it in
-            Diff Studio, or export a shareable offline <code>.zip</code> HTML report bundle.
+            Compare local directories or <code>.zip</code> archives completely offline using{" "}
+            <strong className="text-[var(--t-text)]">SHA-256</strong> byte verification, click any
+            file to open it in Diff Studio, or export a shareable offline <code>.zip</code> report.
           </p>
           <button
             type="button"
@@ -314,7 +459,7 @@ export function FolderCompareView({ onOpenFileInDiff }: FolderCompareViewProps) 
         </div>
       ) : (
         <>
-          {/* Filter & Export Toolbar */}
+          {/* Filter, Compare Mode & Export Toolbar */}
           <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-[var(--t-border)] bg-[var(--t-surface-2)] px-3 py-1.5 text-[11px]">
             <div className="flex flex-wrap items-center gap-1.5">
               {(
@@ -341,19 +486,31 @@ export function FolderCompareView({ onOpenFileInDiff }: FolderCompareViewProps) 
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
+              <select
+                value={compareMode}
+                onChange={(e) => setCompareMode(e.target.value as "fast" | "sha256")}
+                title="Compare mode: Fast (file size) or Accurate (SHA-256 content hash)"
+                className="h-7 rounded border border-[var(--t-border)] bg-[var(--t-surface)] px-2 font-mono text-[10px]"
+              >
+                <option value="sha256">Accurate (SHA-256)</option>
+                <option value="fast">Fast (Size only)</option>
+              </select>
+              {hashing && (
+                <span className="font-mono text-[10px] text-[var(--t-accent)]">Hashing…</span>
+              )}
               <input
                 type="text"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder="Filter path…"
-                className="h-7 w-40 rounded border border-[var(--t-border)] bg-[var(--t-surface)] px-2 font-mono text-[11px]"
+                className="h-7 w-36 rounded border border-[var(--t-border)] bg-[var(--t-surface)] px-2 font-mono text-[11px]"
               />
               <input
                 type="text"
                 value={excludes}
                 onChange={(e) => setExcludes(e.target.value)}
                 title="Comma-separated folder names to exclude"
-                className="hidden h-7 w-48 rounded border border-[var(--t-border)] bg-[var(--t-surface)] px-2 font-mono text-[10px] text-[var(--t-text-muted)] lg:block"
+                className="hidden h-7 w-44 rounded border border-[var(--t-border)] bg-[var(--t-surface)] px-2 font-mono text-[10px] text-[var(--t-text-muted)] xl:block"
               />
               <button
                 type="button"
@@ -403,10 +560,21 @@ export function FolderCompareView({ onOpenFileInDiff }: FolderCompareViewProps) 
                                 : "bg-[var(--t-surface-3)] text-[var(--t-text-muted)]"
                         }`}
                       >
-                        {entry.status}
+                        {entry.status === "modified"
+                          ? "~ MOD"
+                          : entry.status === "right-only"
+                            ? "+ R ONLY"
+                            : entry.status === "left-only"
+                              ? "− L ONLY"
+                              : "= SAME"}
                       </span>
                     </td>
-                    <td className="px-3 py-2 font-medium text-[var(--t-text)]">{entry.relPath}</td>
+                    <td className="px-3 py-2 font-medium text-[var(--t-text)]">
+                      {entry.relPath}
+                      {entry.hashChecked && (
+                        <span className="ml-2 text-[9px] text-[var(--t-text-faint)]">SHA-256</span>
+                      )}
+                    </td>
                     <td className="px-3 py-2 text-right text-[var(--t-text-muted)]">
                       {formatBytes(entry.left?.size ?? null)}
                     </td>

@@ -3,6 +3,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ExcelDiffView } from "@/components/tools/ExcelDiffView";
 import { FolderCompareView } from "@/components/tools/FolderCompareView";
+import { DocsExtractDiffView, ImageDiffView } from "@/components/tools/UniversalMediaDocsDiff";
+import { clearDraft, loadDraft, saveDraft, type DraftPayload } from "@/lib/draftStore";
 import { buildTextDiffHtmlReport, triggerDownload } from "@/lib/diffReport";
 import {
   applyHunkCopy,
@@ -19,7 +21,7 @@ import {
   type WordSegment,
 } from "@/lib/diffEngine";
 
-type ToolMode = "text" | "html" | "excel" | "folders";
+type ToolMode = "text" | "html" | "excel" | "folders" | "images" | "docs";
 type DiffLayout = "split" | "vertical" | "inline";
 type FilterMode = "all" | "context" | "diffs" | "same";
 type HtmlMode = "visible" | "formatted" | "raw" | "preview";
@@ -181,6 +183,8 @@ export function DiffStudio() {
   const [editMode, setEditMode] = useState(false);
   const [showRules, setShowRules] = useState(false);
   const [wordWrap, setWordWrap] = useState(false);
+  const [syncScrollEnabled, setSyncScrollEnabled] = useState(true);
+  const [pendingDraft, setPendingDraft] = useState<DraftPayload | null>(null);
   const [showInvisibles, setShowInvisibles] = useState(false);
   const [expandedFolds, setExpandedFolds] = useState<Set<string>>(() => new Set());
 
@@ -435,6 +439,27 @@ export function DiffStudio() {
     });
   }, []);
 
+  // Check for unsaved IndexedDB draft on initial mount (REQ-SAVE-04)
+  useEffect(() => {
+    void loadDraft().then((draft) => {
+      if (
+        draft &&
+        (draft.leftText !== SAMPLE_CONFIG_LEFT || draft.rightText !== SAMPLE_CONFIG_RIGHT)
+      ) {
+        setPendingDraft(draft);
+      }
+    });
+  }, []);
+
+  // Debounced auto-save draft to IndexedDB when editing text (REQ-SAVE-03)
+  useEffect(() => {
+    if (!editMode) return;
+    const t = window.setTimeout(() => {
+      void saveDraft({ leftName, rightName, leftText, rightText });
+    }, 2000);
+    return () => window.clearTimeout(t);
+  }, [editMode, leftName, rightName, leftText, rightText]);
+
   const handleSyncScroll = useCallback(
     (side: "left" | "right") => {
       if (syncLockRef.current && syncLockRef.current !== side) return;
@@ -442,7 +467,7 @@ export function DiffStudio() {
       const dst = side === "left" ? rightPaneRef.current : leftPaneRef.current;
       if (!src) return;
       updateScrollMetrics(src);
-      if (dst) {
+      if (dst && syncScrollEnabled) {
         syncLockRef.current = side;
         dst.scrollTop = src.scrollTop;
         dst.scrollLeft = src.scrollLeft;
@@ -451,7 +476,7 @@ export function DiffStudio() {
         });
       }
     },
-    [updateScrollMetrics]
+    [updateScrollMetrics, syncScrollEnabled]
   );
 
   // Scroll to a row via data attribute (works seamlessly with wrap & fold rows!)
@@ -802,7 +827,9 @@ export function DiffStudio() {
                 { id: "text", label: "Text / Code" },
                 { id: "html", label: "HTML" },
                 { id: "excel", label: "Excel / CSV" },
-                { id: "folders", label: "Folders" },
+                { id: "folders", label: "Folders / ZIP" },
+                { id: "images", label: "Images" },
+                { id: "docs", label: "DOCX / PDF" },
               ] as const
             ).map((m) => (
               <button
@@ -833,7 +860,7 @@ export function DiffStudio() {
             </select>
           )}
 
-          {mode !== "excel" && mode !== "folders" && (
+          {mode !== "excel" && mode !== "folders" && mode !== "images" && mode !== "docs" && (
             <>
               {/* Layout: Split | Vertical | Inline */}
               <div className="inline-flex rounded-md border border-[var(--t-border)] bg-[var(--t-surface-2)] p-0.5">
@@ -899,7 +926,7 @@ export function DiffStudio() {
         </div>
 
         {/* Right Toolbar Controls */}
-        {mode !== "excel" && mode !== "folders" && (
+        {mode !== "excel" && mode !== "folders" && mode !== "images" && mode !== "docs" && (
           <div className="flex flex-wrap items-center gap-1.5">
             {/* Prev / Next Diff */}
             <div className="inline-flex items-center rounded-md border border-[var(--t-border)] bg-[var(--t-surface-2)]">
@@ -950,6 +977,19 @@ export function DiffStudio() {
               }`}
             >
               Wrap
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setSyncScrollEnabled((v) => !v)}
+              title="Lock or unlock synchronized scrolling"
+              className={`rounded-md border px-2 py-1 font-mono text-[11px] ${
+                syncScrollEnabled
+                  ? "border-[var(--t-accent)] bg-[var(--t-accent-soft)] text-[var(--t-accent)]"
+                  : "border-[var(--t-border)] bg-[var(--t-surface-2)] text-[var(--t-text-muted)] hover:text-[var(--t-text)]"
+              }`}
+            >
+              {syncScrollEnabled ? "Sync" : "Unsync"}
             </button>
 
             <button
@@ -1051,8 +1091,73 @@ export function DiffStudio() {
         )}
       </div>
 
+      {/* Quiet IndexedDB Draft Crash Recovery Banner (REQ-SAVE-04) */}
+      {pendingDraft && (
+        <div className="flex shrink-0 items-center justify-between gap-3 border-b border-[var(--t-accent)]/30 bg-[var(--t-accent-soft)] px-3 py-1.5 font-mono text-[11px] text-[var(--t-accent)]">
+          <span>
+            Recovered unsaved draft: <strong>{pendingDraft.leftName}</strong> vs{" "}
+            <strong>{pendingDraft.rightName}</strong>
+          </span>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                setLeftName(pendingDraft.leftName);
+                setRightName(pendingDraft.rightName);
+                setLeftText(pendingDraft.leftText);
+                setRightText(pendingDraft.rightText);
+                setPendingDraft(null);
+              }}
+              className="rounded bg-[var(--t-accent)] px-2.5 py-0.5 font-semibold text-white"
+            >
+              Restore
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                void clearDraft();
+                setPendingDraft(null);
+              }}
+              className="rounded border border-[var(--t-accent)]/40 px-2 py-0.5"
+            >
+              Discard
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Actionable Breadcrumb Path Bar (Jenkins / Google Drive style) */}
+      {mode !== "excel" && mode !== "folders" && mode !== "images" && mode !== "docs" && (
+        <div className="flex shrink-0 items-center justify-between gap-4 border-b border-[var(--t-border-subtle)] bg-[var(--t-surface-2)]/60 px-3 py-1 font-mono text-[10px] text-[var(--t-text-muted)]">
+          <div className="flex min-w-0 items-center gap-1.5 truncate">
+            <span className="rounded bg-[var(--t-surface-3)] px-1 text-[9px] font-bold">L</span>
+            <span className="truncate">{leftName}</span>
+            <button
+              type="button"
+              onClick={() => void navigator.clipboard?.writeText(leftName)}
+              title="Copy left path"
+              className="shrink-0 opacity-60 hover:opacity-100"
+            >
+              ⧉
+            </button>
+          </div>
+          <div className="flex min-w-0 items-center gap-1.5 truncate">
+            <span className="rounded bg-[var(--t-surface-3)] px-1 text-[9px] font-bold">R</span>
+            <span className="truncate">{rightName}</span>
+            <button
+              type="button"
+              onClick={() => void navigator.clipboard?.writeText(rightName)}
+              title="Copy right path"
+              className="shrink-0 opacity-60 hover:opacity-100"
+            >
+              ⧉
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* Find Bar (Ctrl+F) */}
-      {mode !== "excel" && mode !== "folders" && showFind && (
+      {mode !== "excel" && mode !== "folders" && mode !== "images" && mode !== "docs" && showFind && (
         <div className="flex shrink-0 items-center gap-2 border-b border-[var(--t-border)] bg-[var(--t-surface-2)] px-3 py-1.5 text-xs">
           <input
             ref={findInputRef}
@@ -1062,7 +1167,7 @@ export function DiffStudio() {
               setFindQuery(e.target.value);
               setActiveMatchIdx(0);
             }}
-            placeholder="Find text across both panes⬦"
+            placeholder="Find text across both panes…"
             className="h-7 w-64 rounded border border-[var(--t-border)] bg-[var(--t-surface)] px-2.5 font-mono text-xs focus:border-[var(--t-accent)] focus:outline-none"
           />
           <span className="font-mono text-[11px] text-[var(--t-text-muted)]">
@@ -1086,7 +1191,7 @@ export function DiffStudio() {
       )}
 
       {/* Rules Strip */}
-      {mode !== "excel" && mode !== "folders" && showRules && (
+      {mode !== "excel" && mode !== "folders" && mode !== "images" && mode !== "docs" && showRules && (
         <div className="flex shrink-0 flex-wrap items-center gap-4 border-b border-[var(--t-border)] bg-[var(--t-surface-2)] px-4 py-2 text-[11px]">
           {(
             [
@@ -1130,7 +1235,26 @@ export function DiffStudio() {
         />
       </div>
 
-      {mode !== "excel" && mode !== "folders" && mode === "html" && htmlMode === "preview" ? (
+      <div className={mode === "images" ? "flex min-h-0 flex-1 flex-col overflow-hidden" : "hidden"}>
+        <ImageDiffView />
+      </div>
+
+      <div className={mode === "docs" ? "flex min-h-0 flex-1 flex-col overflow-hidden" : "hidden"}>
+        <DocsExtractDiffView
+          onOpenExtractedTextInDiff={(payload) => {
+            setLeftName(payload.leftName);
+            setRightName(payload.rightName);
+            setLeftText(payload.leftText);
+            setRightText(payload.rightText);
+            setMode("text");
+            setEditMode(false);
+            setActiveHunkIdx(0);
+            setSelectedRowIdx(null);
+          }}
+        />
+      </div>
+
+      {mode !== "excel" && mode !== "folders" && mode !== "images" && mode !== "docs" && mode === "html" && htmlMode === "preview" ? (
         <div
           className={`flex min-h-0 min-w-0 flex-1 overflow-hidden ${
             layout === "vertical"
@@ -1166,7 +1290,7 @@ export function DiffStudio() {
             );
           })}
         </div>
-      ) : mode !== "excel" && mode !== "folders" ? (
+      ) : mode !== "excel" && mode !== "folders" && mode !== "images" && mode !== "docs" ? (
         <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
           <div className="relative flex min-h-0 min-w-0 flex-1 overflow-hidden">
             {layout === "inline" && !editMode ? (
@@ -1334,7 +1458,7 @@ export function DiffStudio() {
 
       {/* STATUS BAR */}
       <footer className="flex h-6 shrink-0 items-center justify-between border-t border-[var(--t-border)] bg-[var(--t-surface-2)] px-3 font-mono text-[10px] text-[var(--t-text-muted)]">
-        {mode !== "excel" && mode !== "folders" ? (
+        {mode !== "excel" && mode !== "folders" && mode !== "images" && mode !== "docs" ? (
           <>
             <div className="flex items-center gap-3">
               <span className="text-emerald-600 dark:text-emerald-400">

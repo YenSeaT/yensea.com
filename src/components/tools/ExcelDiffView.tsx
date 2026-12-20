@@ -31,17 +31,43 @@ function colName(idx: number): string {
   return s;
 }
 
-function sheetToMatrix(wb: XLSX.WorkBook, sheetName: string, formatted: boolean): string[][] {
+function sheetToMatrix(
+  wb: XLSX.WorkBook,
+  sheetName: string,
+  formatted: boolean
+): { values: string[][]; formulas: string[][] } {
   const ws = wb.Sheets[sheetName];
-  if (!ws) return [];
-  const rows = XLSX.utils.sheet_to_json<unknown[]>(ws, {
-    header: 1,
-    defval: "",
-    raw: !formatted,
-  });
-  return rows.map((r) =>
-    (Array.isArray(r) ? r : []).map((c) => (c == null ? "" : String(c)))
-  );
+  if (!ws) return { values: [], formulas: [] };
+  const range = ws["!ref"] ? XLSX.utils.decode_range(ws["!ref"]) : null;
+  if (!range) return { values: [], formulas: [] };
+  const rowCount = range.e.r + 1;
+  const colCount = range.e.c + 1;
+  const values: string[][] = [];
+  const formulas: string[][] = [];
+  for (let r = 0; r < rowCount; r++) {
+    const vRow: string[] = [];
+    const fRow: string[] = [];
+    for (let c = 0; c < colCount; c++) {
+      const addr = XLSX.utils.encode_cell({ r, c });
+      const cell = ws[addr] as XLSX.CellObject | undefined;
+      if (!cell) {
+        vRow.push("");
+        fRow.push("");
+      } else {
+        const display =
+          formatted && cell.w !== undefined
+            ? String(cell.w)
+            : cell.v == null
+              ? ""
+              : String(cell.v);
+        vRow.push(display);
+        fRow.push(cell.f ? `=${cell.f}` : "");
+      }
+    }
+    values.push(vRow);
+    formulas.push(fRow);
+  }
+  return { values, formulas };
 }
 
 function cellsEqual(a: string, b: string, ignoreCase: boolean, tolerance: number): boolean {
@@ -330,9 +356,9 @@ export function ExcelDiffView() {
       const hasR = Boolean(rightWb?.wb.Sheets[name]);
       if (hasL && !hasR) return { name, status: "left-only" as const, diffs: 0 };
       if (!hasL && hasR) return { name, status: "right-only" as const, diffs: 0 };
-      const lRows = leftWb ? sheetToMatrix(leftWb.wb, name, formatted) : [];
-      const rRows = rightWb ? sheetToMatrix(rightWb.wb, name, formatted) : [];
-      const res = alignSheetRows(lRows, rRows, keyColIdx, ignoreCase, tolerance);
+      const lMat = leftWb ? sheetToMatrix(leftWb.wb, name, formatted) : { values: [], formulas: [] };
+      const rMat = rightWb ? sheetToMatrix(rightWb.wb, name, formatted) : { values: [], formulas: [] };
+      const res = alignSheetRows(lMat.values, rMat.values, keyColIdx, ignoreCase, tolerance);
       return {
         name,
         status: res.changedRows === 0 ? ("same" as const) : ("modified" as const),
@@ -349,9 +375,9 @@ export function ExcelDiffView() {
   const diffData = useMemo(() => {
     void editRev;
     if (!leftWb || !rightWb || !activeSheet) return null;
-    const lRows = sheetToMatrix(leftWb.wb, activeSheet, formatted);
-    const rRows = sheetToMatrix(rightWb.wb, activeSheet, formatted);
-    return alignSheetRows(lRows, rRows, keyColIdx, ignoreCase, tolerance);
+    const lMat = sheetToMatrix(leftWb.wb, activeSheet, formatted);
+    const rMat = sheetToMatrix(rightWb.wb, activeSheet, formatted);
+    return alignSheetRows(lMat.values, rMat.values, keyColIdx, ignoreCase, tolerance);
   }, [leftWb, rightWb, activeSheet, formatted, keyColIdx, ignoreCase, tolerance, editRev]);
 
   const visibleRows = useMemo(() => {
@@ -912,6 +938,33 @@ export function ExcelDiffView() {
                   <span className="max-w-[260px] truncate text-[var(--diff-add-text)]">
                     R: {inspectedRow.rightCells[inspectedCol] || "∅"}
                   </span>
+                  {(() => {
+                    const lWs = leftWb?.wb.Sheets[activeSheet];
+                    const rWs = rightWb?.wb.Sheets[activeSheet];
+                    const lAddr =
+                      inspectedRow.leftRowNum !== null
+                        ? XLSX.utils.encode_cell({ r: inspectedRow.leftRowNum - 1, c: inspectedCol })
+                        : null;
+                    const rAddr =
+                      inspectedRow.rightRowNum !== null
+                        ? XLSX.utils.encode_cell({ r: inspectedRow.rightRowNum - 1, c: inspectedCol })
+                        : null;
+                    const lf = lAddr ? (lWs?.[lAddr] as XLSX.CellObject | undefined)?.f : undefined;
+                    const rf = rAddr ? (rWs?.[rAddr] as XLSX.CellObject | undefined)?.f : undefined;
+                    if (!lf && !rf) return null;
+                    const mismatch = (lf ?? "") !== (rf ?? "");
+                    return (
+                      <span
+                        className={`rounded px-1.5 py-0.5 text-[10px] ${
+                          mismatch
+                            ? "bg-amber-500/20 text-amber-700 dark:text-amber-300"
+                            : "bg-[var(--t-surface-3)] text-[var(--t-text-muted)]"
+                        }`}
+                      >
+                        fx {mismatch ? "DIFF" : ""}: L={lf ? `=${lf}` : "val"} | R={rf ? `=${rf}` : "val"}
+                      </span>
+                    );
+                  })()}
                 </>
               ) : (
                 <span className="text-[var(--t-text-muted)]">
