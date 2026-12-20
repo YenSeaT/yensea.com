@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ExcelDiffView } from "@/components/tools/ExcelDiffView";
 import { FolderCompareView } from "@/components/tools/FolderCompareView";
+import { ThreeWayMergeView } from "@/components/tools/ThreeWayMergeView";
 import { DocsExtractDiffView, ImageDiffView } from "@/components/tools/UniversalMediaDocsDiff";
 import { clearDraft, loadDraft, saveDraft, type DraftPayload } from "@/lib/draftStore";
 import { buildTextDiffHtmlReport, triggerDownload } from "@/lib/diffReport";
@@ -21,7 +22,7 @@ import {
   type WordSegment,
 } from "@/lib/diffEngine";
 
-type ToolMode = "text" | "html" | "excel" | "folders" | "images" | "docs";
+type ToolMode = "text" | "3way" | "html" | "excel" | "folders" | "images" | "docs";
 type DiffLayout = "split" | "vertical" | "inline";
 type FilterMode = "all" | "context" | "diffs" | "same";
 type HtmlMode = "visible" | "formatted" | "raw" | "preview";
@@ -832,6 +833,7 @@ export function DiffStudio() {
             {(
               [
                 { id: "text", label: "Text / Code" },
+                { id: "3way", label: "3-Way" },
                 { id: "html", label: "HTML" },
                 { id: "excel", label: "Excel / CSV" },
                 { id: "folders", label: "Folders / ZIP" },
@@ -867,7 +869,7 @@ export function DiffStudio() {
             </select>
           )}
 
-          {mode !== "excel" && mode !== "folders" && mode !== "images" && mode !== "docs" && (
+          {mode !== "excel" && mode !== "folders" && mode !== "images" && mode !== "docs" && mode !== "3way" && (
             <>
               {/* Layout: Split | Vertical | Inline */}
               <div className="inline-flex rounded-md border border-[var(--t-border)] bg-[var(--t-surface-2)] p-0.5">
@@ -934,7 +936,7 @@ export function DiffStudio() {
         </div>
 
         {/* Right Toolbar Controls */}
-        {mode !== "excel" && mode !== "folders" && mode !== "images" && mode !== "docs" && (
+        {mode !== "excel" && mode !== "folders" && mode !== "images" && mode !== "docs" && mode !== "3way" && (
           <div className="flex flex-wrap items-center gap-1.5">
             {/* Prev / Next Diff */}
             <div className="inline-flex items-center rounded-md border border-[var(--t-border)] bg-[var(--t-surface-2)]">
@@ -1135,7 +1137,7 @@ export function DiffStudio() {
       )}
 
       {/* Actionable Breadcrumb Path Bar (Jenkins / Google Drive style) */}
-      {mode !== "excel" && mode !== "folders" && mode !== "images" && mode !== "docs" && (
+      {mode !== "excel" && mode !== "folders" && mode !== "images" && mode !== "docs" && mode !== "3way" && (
         <div className="flex shrink-0 items-center justify-between gap-4 border-b border-[var(--t-border-subtle)] bg-[var(--t-surface-2)]/60 px-3 py-1 font-mono text-[10px] text-[var(--t-text-muted)]">
           <div className="flex min-w-0 items-center gap-1.5 truncate">
             <span className="rounded bg-[var(--t-surface-3)] px-1 text-[9px] font-bold">L</span>
@@ -1165,7 +1167,7 @@ export function DiffStudio() {
       )}
 
       {/* Find Bar (Ctrl+F) */}
-      {mode !== "excel" && mode !== "folders" && mode !== "images" && mode !== "docs" && showFind && (
+      {mode !== "excel" && mode !== "folders" && mode !== "images" && mode !== "docs" && mode !== "3way" && showFind && (
         <div className="flex shrink-0 items-center gap-2 border-b border-[var(--t-border)] bg-[var(--t-surface-2)] px-3 py-1.5 text-xs">
           <input
             ref={findInputRef}
@@ -1199,7 +1201,7 @@ export function DiffStudio() {
       )}
 
       {/* Rules Strip */}
-      {mode !== "excel" && mode !== "folders" && mode !== "images" && mode !== "docs" && showRules && (
+      {mode !== "excel" && mode !== "folders" && mode !== "images" && mode !== "docs" && mode !== "3way" && showRules && (
         <div className="flex shrink-0 flex-wrap items-center gap-4 border-b border-[var(--t-border)] bg-[var(--t-surface-2)] px-4 py-2 text-[11px]">
           {(
             [
@@ -1243,6 +1245,10 @@ export function DiffStudio() {
         />
       </div>
 
+      <div className={mode === "3way" ? "flex min-h-0 flex-1 flex-col overflow-hidden" : "hidden"}>
+        <ThreeWayMergeView />
+      </div>
+
       <div className={mode === "images" ? "flex min-h-0 flex-1 flex-col overflow-hidden" : "hidden"}>
         <ImageDiffView />
       </div>
@@ -1262,7 +1268,7 @@ export function DiffStudio() {
         />
       </div>
 
-      {mode !== "excel" && mode !== "folders" && mode !== "images" && mode !== "docs" && mode === "html" && htmlMode === "preview" ? (
+      {mode !== "excel" && mode !== "folders" && mode !== "images" && mode !== "docs" && mode !== "3way" && mode === "html" && htmlMode === "preview" ? (
         <div
           className={`flex min-h-0 min-w-0 flex-1 overflow-hidden ${
             layout === "vertical"
@@ -1298,7 +1304,7 @@ export function DiffStudio() {
             );
           })}
         </div>
-      ) : mode !== "excel" && mode !== "folders" && mode !== "images" && mode !== "docs" ? (
+      ) : mode !== "excel" && mode !== "folders" && mode !== "images" && mode !== "docs" && mode !== "3way" ? (
         <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
           <div className="relative flex min-h-0 min-w-0 flex-1 overflow-hidden">
             {layout === "inline" && !editMode ? (
@@ -1466,7 +1472,7 @@ export function DiffStudio() {
 
       {/* STATUS BAR */}
       <footer className="flex h-6 shrink-0 items-center justify-between border-t border-[var(--t-border)] bg-[var(--t-surface-2)] px-3 font-mono text-[10px] text-[var(--t-text-muted)]">
-        {mode !== "excel" && mode !== "folders" && mode !== "images" && mode !== "docs" ? (
+        {mode !== "excel" && mode !== "folders" && mode !== "images" && mode !== "docs" && mode !== "3way" ? (
           <>
             <div className="flex items-center gap-3">
               <span className="text-emerald-600 dark:text-emerald-400">
@@ -1503,6 +1509,11 @@ export function DiffStudio() {
         ) : mode === "excel" ? (
           <>
             <div>Excel / CSV Side-by-Side · Arrows navigate · Enter/dbl-click edits</div>
+            <div>100% local in browser RAM</div>
+          </>
+        ) : mode === "3way" ? (
+          <>
+            <div>3-Way Merge · Left (Ours) | Base | Right (Theirs) → Merged Output</div>
             <div>100% local in browser RAM</div>
           </>
         ) : mode === "images" ? (
