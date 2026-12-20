@@ -758,6 +758,18 @@ export function DiffStudio() {
               if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") {
                 e.preventDefault();
                 downloadFile(isLeft ? leftText : rightText, fileName);
+              } else if (e.key === "Tab") {
+                e.preventDefault();
+                const el = e.currentTarget;
+                const start = el.selectionStart;
+                const end = el.selectionEnd;
+                const val = el.value;
+                const next = val.slice(0, start) + "\t" + val.slice(end);
+                if (isLeft) setLeftText(next);
+                else setRightText(next);
+                requestAnimationFrame(() => {
+                  el.selectionStart = el.selectionEnd = start + 1;
+                });
               }
             }}
             spellCheck={false}
@@ -1436,8 +1448,197 @@ export function DiffStudio() {
                   );
                 })}
               </div>
+            ) : layout === "split" && !editMode && syncScrollEnabled ? (
+              /* ZERO-DRIFT SYNCHRONIZED SPLIT: single scroll container with CSS-paired rows so Left & Right NEVER drift even when wrapped! */
+              <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-[var(--t-surface)]">
+                {/* Sticky L | R Header Bar */}
+                <div
+                  style={{ gridTemplateColumns: `${splitRatio}fr 1px ${100 - splitRatio}fr` }}
+                  className="grid h-8 shrink-0 border-b border-[var(--t-border-subtle)] bg-[var(--t-surface-2)] text-[11px]"
+                >
+                  {(["left", "right"] as const).map((side, idx) => {
+                    const isLeft = side === "left";
+                    const fileName = isLeft ? leftName : rightName;
+                    return (
+                      <div
+                        key={side}
+                        style={{ gridColumn: idx === 0 ? 1 : 3 }}
+                        onDragOver={(e) => {
+                          e.preventDefault();
+                          setDragSide(side);
+                        }}
+                        onDragLeave={() => setDragSide(null)}
+                        onDrop={(e) => handleDrop(e, side)}
+                        className="flex min-w-0 items-center justify-between px-2.5"
+                      >
+                        <div className="flex min-w-0 items-center gap-2">
+                          <span className="rounded bg-[var(--t-surface-3)] px-1.5 py-0.5 font-mono text-[10px] font-semibold uppercase text-[var(--t-text-muted)]">
+                            {isLeft ? "L" : "R"}
+                          </span>
+                          <span className="truncate font-mono font-medium text-[var(--t-text)]">
+                            {fileName}
+                          </span>
+                        </div>
+                        <div className="flex shrink-0 items-center gap-1.5">
+                          <label className="cursor-pointer rounded border border-[var(--t-border)] bg-[var(--t-surface)] px-2 py-0.5 font-mono text-[10px] text-[var(--t-text-muted)] hover:border-[var(--t-accent)] hover:text-[var(--t-text)]">
+                            Open
+                            <input
+                              type="file"
+                              className="hidden"
+                              onChange={(e) => void loadTextFile(e.target.files?.[0], side)}
+                            />
+                          </label>
+                          <button
+                            type="button"
+                            onClick={() => downloadFile(isLeft ? leftText : rightText, fileName)}
+                            title="Download this pane"
+                            className="rounded border border-[var(--t-border)] bg-[var(--t-surface)] px-2 py-0.5 font-mono text-[10px] text-[var(--t-text-muted)] hover:border-[var(--t-accent)] hover:text-[var(--t-text)]"
+                          >
+                            Save
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                  <div className="col-start-2 row-start-1 bg-[var(--t-border)]" />
+                </div>
+
+                {/* Single synchronized scroll body — guarantees 0px vertical drift forever */}
+                <div
+                  ref={leftPaneRef}
+                  onScroll={() => updateScrollMetrics(leftPaneRef.current)}
+                  className="min-h-0 flex-1 overflow-auto font-mono text-xs"
+                >
+                  {displayEntries.map((entry, eIdx) => {
+                    if (entry.kind === "fold") {
+                      return (
+                        <button
+                          key={entry.foldId}
+                          type="button"
+                          onClick={() =>
+                            setExpandedFolds((prev) => {
+                              const next = new Set(prev);
+                              next.add(entry.foldId);
+                              return next;
+                            })
+                          }
+                          className="flex w-full items-center gap-2 border-y border-[var(--t-border-subtle)] bg-[var(--t-accent-soft)] px-3 py-1 text-left font-mono text-[11px] text-[var(--t-accent)] hover:brightness-95"
+                        >
+                          <span>⋯</span>
+                          <span>{entry.hiddenRows.length} unchanged lines hidden — click to expand</span>
+                        </button>
+                      );
+                    }
+
+                    const row = entry.row;
+                    const isSelected = selectedRowIdx === row.index;
+                    const isHunkActive =
+                      row.hunkId !== null && diffResult.hunks[activeHunkIdx]?.id === row.hunkId;
+                    const wrapCls = wordWrap ? "whitespace-pre-wrap break-words" : "whitespace-pre";
+
+                    return (
+                      <div
+                        key={`pair-${eIdx}`}
+                        data-hunk-id={row.isHunkStart && row.hunkId !== null ? row.hunkId : undefined}
+                        onClick={() => setSelectedRowIdx(row.index)}
+                        style={{ gridTemplateColumns: `${splitRatio}fr 1px ${100 - splitRatio}fr` }}
+                        className={`grid min-h-[22px] cursor-pointer items-stretch leading-[22px] ${
+                          isSelected
+                            ? "ring-1 ring-inset ring-[var(--t-accent)]"
+                            : isHunkActive
+                              ? "shadow-[inset_3px_0_0_var(--t-accent)]"
+                              : ""
+                        }`}
+                      >
+                        {/* LEFT CELL */}
+                        <div className={`flex min-w-0 items-stretch overflow-x-auto ${rowBgClass(row.leftKind)}`}>
+                          <span className="w-11 shrink-0 select-none border-r border-[var(--t-border-subtle)] pr-2 text-right text-[10px] text-[var(--t-text-faint)]">
+                            {row.leftNum ?? ""}
+                          </span>
+                          <span className="flex w-10 shrink-0 items-center justify-center gap-0.5">
+                            {canMergeHunks && row.hunkId !== null && (
+                              <>
+                                {row.isHunkStart && (
+                                  <button
+                                    type="button"
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      copyHunkToRight(row.hunkId!);
+                                    }}
+                                    title="Copy entire block to Right (⇒)"
+                                    className="rounded px-0.5 text-[11px] font-bold text-[var(--t-accent)] hover:bg-[var(--t-accent-soft)]"
+                                  >
+                                    ⇒
+                                  </button>
+                                )}
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    copyLineAcross(row, "toRight");
+                                  }}
+                                  title="Copy just this line to Right (→)"
+                                  className="rounded px-0.5 text-[10px] font-semibold text-[var(--t-text-muted)] opacity-60 hover:bg-[var(--t-accent-soft)] hover:text-[var(--t-accent)] hover:opacity-100"
+                                >
+                                  →
+                                </button>
+                              </>
+                            )}
+                          </span>
+                          <span className={`min-w-0 flex-1 px-2 ${wrapCls}`}>
+                            {renderSegments(row.leftSegments, row.leftText, "left", showInvisibles, findQuery)}
+                          </span>
+                        </div>
+
+                        {/* CENTER HAIRLINE */}
+                        <div className="bg-[var(--t-border)]" />
+
+                        {/* RIGHT CELL */}
+                        <div className={`flex min-w-0 items-stretch overflow-x-auto ${rowBgClass(row.rightKind)}`}>
+                          <span className="w-11 shrink-0 select-none border-r border-[var(--t-border-subtle)] pr-2 text-right text-[10px] text-[var(--t-text-faint)]">
+                            {row.rightNum ?? ""}
+                          </span>
+                          <span className="flex w-10 shrink-0 items-center justify-center gap-0.5">
+                            {canMergeHunks && row.hunkId !== null && (
+                              <>
+                                {row.isHunkStart && (
+                                  <button
+                                    type="button"
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      copyHunkToLeft(row.hunkId!);
+                                    }}
+                                    title="(⇐) Copy entire block to Left"
+                                    className="rounded px-0.5 text-[11px] font-bold text-[var(--t-accent)] hover:bg-[var(--t-accent-soft)]"
+                                  >
+                                    ⇐
+                                  </button>
+                                )}
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    copyLineAcross(row, "toLeft");
+                                  }}
+                                  title="(←) Copy just this line to Left"
+                                  className="rounded px-0.5 text-[10px] font-semibold text-[var(--t-text-muted)] opacity-60 hover:bg-[var(--t-accent-soft)] hover:text-[var(--t-accent)] hover:opacity-100"
+                                >
+                                  ←
+                                </button>
+                              </>
+                            )}
+                          </span>
+                          <span className={`min-w-0 flex-1 px-2 ${wrapCls}`}>
+                            {renderSegments(row.rightSegments, row.rightText, "right", showInvisibles, findQuery)}
+                          </span>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
             ) : (
-              /* SPLIT (HORIZONTAL) OR VERTICAL (TOP/BOTTOM) WITH RESIZABLE DIVIDER */
+              /* VERTICAL, UNSYNCED SPLIT, OR EDIT MODE */
               <div
                 ref={splitContainerRef}
                 className={`flex min-h-0 min-w-0 flex-1 overflow-hidden ${
