@@ -20,7 +20,11 @@ import { triggerDownload } from "@/lib/diffReport";
 
 type ArincSubTab = "single" | "batch" | "labels";
 
-export function Arinc429Studio() {
+export function Arinc429Studio({
+  onSendToBitfields,
+}: {
+  onSendToBitfields?: (hex: string) => void;
+}) {
   const [subTab, setSubTab] = useState<ArincSubTab>("single");
   const [hexInput, setHexInput] = useState(ARINC429_PRESETS[0].hex);
   const [dataFormat, setDataFormat] = useState<ArincDataFormat>("BNR");
@@ -317,6 +321,15 @@ export function Arinc429Studio() {
             >
               Fix Odd Parity
             </button>
+            {onSendToBitfields && decoded && (
+              <button
+                type="button"
+                onClick={() => onSendToBitfields(decoded.hex.replace(/^0x/i, "").replace(/(.{2})(?=.)/g, "$1 "))}
+                className="h-8 rounded border border-[var(--t-border)] bg-[var(--t-surface-2)] px-2.5 font-mono text-[11px] text-[var(--t-text)] hover:border-[var(--t-accent)] hover:text-[var(--t-accent)]"
+              >
+                Send to Bitfields →
+              </button>
+            )}
 
             {decoded && (
               <div className="ml-auto flex flex-wrap items-center gap-2 font-mono text-[11px]">

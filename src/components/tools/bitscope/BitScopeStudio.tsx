@@ -1,20 +1,31 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Arinc429Studio } from "@/components/tools/Arinc429Studio";
 import { CanFrameView } from "@/components/tools/bitscope/CanFrameView";
 import { UdsDecoderView } from "@/components/tools/bitscope/UdsDecoderView";
-import { CustomBitfieldView } from "@/components/tools/bitscope/CustomBitfieldView";
+import {
+  CustomBitfieldView,
+  type BitfieldHandoff,
+} from "@/components/tools/bitscope/CustomBitfieldView";
 
 type BitScopeTab = "arinc429" | "can" | "uds" | "custom";
 
 export function BitScopeStudio() {
   const [tab, setTab] = useState<BitScopeTab>("arinc429");
   const [clearedToast, setClearedToast] = useState(false);
+  const [handoff, setHandoff] = useState<BitfieldHandoff | null>(null);
+  const handoffRevRef = useRef(1);
+
+  const sendToBitfields = (hex: string, endian?: "big" | "little") => {
+    setHandoff({ rev: handoffRevRef.current++, hex, endian });
+    setTab("custom");
+  };
 
   const clearLocalData = () => {
     if (typeof window === "undefined") return;
     window.localStorage.removeItem("yensea.bitscope.schema.v1");
+    window.localStorage.removeItem("yensea.bitscope.library.v1");
     setClearedToast(true);
     setTimeout(() => setClearedToast(false), 1500);
   };
@@ -67,16 +78,16 @@ export function BitScopeStudio() {
 
       {/* PROTOCOL WORKSPACES — kept mounted so state persists across tabs */}
       <div className={tab === "arinc429" ? "flex min-h-0 flex-1 flex-col overflow-hidden" : "hidden"}>
-        <Arinc429Studio />
+        <Arinc429Studio onSendToBitfields={(hex) => sendToBitfields(hex, "big")} />
       </div>
       <div className={tab === "can" ? "flex min-h-0 flex-1 flex-col overflow-hidden" : "hidden"}>
-        <CanFrameView />
+        <CanFrameView onSendToBitfields={(hex) => sendToBitfields(hex, "big")} />
       </div>
       <div className={tab === "uds" ? "flex min-h-0 flex-1 flex-col overflow-hidden" : "hidden"}>
-        <UdsDecoderView />
+        <UdsDecoderView onSendToBitfields={(hex) => sendToBitfields(hex, "big")} />
       </div>
       <div className={tab === "custom" ? "flex min-h-0 flex-1 flex-col overflow-hidden" : "hidden"}>
-        <CustomBitfieldView />
+        <CustomBitfieldView handoff={handoff} />
       </div>
     </div>
   );

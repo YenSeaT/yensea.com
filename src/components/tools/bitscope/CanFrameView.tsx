@@ -17,8 +17,13 @@ import {
   type CanValueType,
   type DbcMessage,
 } from "@/lib/bitscope/can";
+import { CrcStrip } from "@/components/tools/bitscope/CrcStrip";
 
-export function CanFrameView() {
+export function CanFrameView({
+  onSendToBitfields,
+}: {
+  onSendToBitfields?: (hex: string) => void;
+}) {
   const [canId, setCanId] = useState(CAN_PRESETS[0].canId);
   const [isExtended, setIsExtended] = useState(CAN_PRESETS[0].isExtended);
   const [isFd, setIsFd] = useState(CAN_PRESETS[0].isFd);
@@ -262,6 +267,15 @@ export function CanFrameView() {
             >
               {copiedKey === "md" ? "Copied ✓" : "Copy Markdown"}
             </button>
+            {onSendToBitfields && clippedBytes.length > 0 && (
+              <button
+                type="button"
+                onClick={() => onSendToBitfields(formatHexBytes(clippedBytes))}
+                className="rounded border border-[var(--t-accent)] bg-[var(--t-accent-soft)] px-2 py-0.5 font-semibold text-[var(--t-accent)] hover:bg-[var(--t-accent)] hover:text-white"
+              >
+                Send to Bitfields →
+              </button>
+            )}
           </div>
         </div>
         <input
@@ -279,6 +293,8 @@ export function CanFrameView() {
           </div>
         )}
       </div>
+
+      <CrcStrip bytes={clippedBytes} label="Frame CRC" />
 
       {/* Main Split: Matrix + Signal Extractor / DBC */}
       <div className="grid gap-3 lg:grid-cols-12">

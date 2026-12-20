@@ -8,8 +8,13 @@ import {
   toMarkdownTable,
 } from "@/lib/bitscope/bytes";
 import { UDS_PRESETS, decodeUdsFrame } from "@/lib/bitscope/uds";
+import { CrcStrip } from "@/components/tools/bitscope/CrcStrip";
 
-export function UdsDecoderView() {
+export function UdsDecoderView({
+  onSendToBitfields,
+}: {
+  onSendToBitfields?: (hex: string) => void;
+}) {
   const [input, setInput] = useState(UDS_PRESETS[0].hex);
   const [stripIsoTp, setStripIsoTp] = useState(false);
   const [copied, setCopied] = useState<string | null>(null);
@@ -100,6 +105,15 @@ export function UdsDecoderView() {
             >
               {copied === "md" ? "Copied ✓" : "Copy Markdown"}
             </button>
+            {onSendToBitfields && decoded.bytes.length > 0 && (
+              <button
+                type="button"
+                onClick={() => onSendToBitfields(formatHexBytes(decoded.payloadBytes.length > 0 ? decoded.payloadBytes : decoded.bytes))}
+                className="h-7 rounded border border-[var(--t-accent)] bg-[var(--t-accent-soft)] px-2 text-[10px] font-semibold text-[var(--t-accent)] hover:bg-[var(--t-accent)] hover:text-white"
+              >
+                Send to Bitfields →
+              </button>
+            )}
           </div>
         </div>
         <input
@@ -111,6 +125,8 @@ export function UdsDecoderView() {
         />
         {parsed.error && <div className="text-[11px] text-red-500">{parsed.error}</div>}
       </div>
+
+      <CrcStrip bytes={decoded.bytes} label="Frame CRC" />
 
       {/* Classification Cards */}
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
