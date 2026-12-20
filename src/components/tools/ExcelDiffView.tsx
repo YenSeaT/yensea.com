@@ -884,7 +884,7 @@ export function ExcelDiffView() {
                   step={0.001}
                   value={tolerance}
                   onChange={(e) => setTolerance(Math.max(0, Number(e.target.value) || 0))}
-                  className="w-16 rounded border border-[var(--t-border)] bg-[var(--t-surface)] px-1.5 py-0.5 text-[11px]"
+                  className="w-24 rounded border border-[var(--t-border)] bg-[var(--t-surface)] px-1.5 py-0.5 text-[11px] tabular-nums"
                 />
               </label>
 

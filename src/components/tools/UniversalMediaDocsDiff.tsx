@@ -427,11 +427,14 @@ export function DocsExtractDiffView({ onOpenExtractedTextInDiff }: UniversalDocs
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
             <h2 className="text-base font-bold text-[var(--t-text)]">
-              Document Text Diff (`.docx` &amp; `.pdf`)
+              Document Text Diff (<code className="font-mono text-sm">.docx</code> &amp;{" "}
+              <code className="font-mono text-sm">.pdf</code>)
             </h2>
             <p className="mt-0.5 text-xs text-[var(--t-text-muted)]">
-              Extracts OOXML paragraphs &amp; tracked changes (`w:ins` / `w:del`) or PDF text
-              completely offline—no MS Word or uploads required.
+              Extracts OOXML paragraphs &amp; tracked changes (
+              <code className="font-mono text-[11px]">w:ins</code> /{" "}
+              <code className="font-mono text-[11px]">w:del</code>) or PDF text completely
+              offline—no MS Word or uploads required.
             </p>
           </div>
           <div className="inline-flex rounded border border-[var(--t-border)] bg-[var(--t-surface-2)] p-0.5 font-mono text-xs">
@@ -496,7 +499,7 @@ export function DocsExtractDiffView({ onOpenExtractedTextInDiff }: UniversalDocs
           type="button"
           disabled={busy || !leftFile || !rightFile}
           onClick={() => void runCompare()}
-          className="w-full rounded-lg bg-[var(--t-accent)] px-4 py-2.5 font-mono text-xs font-semibold text-white hover:bg-[var(--t-accent-hover)] disabled:opacity-45"
+          className="w-full rounded-lg bg-[var(--t-accent)] px-4 py-2.5 font-mono text-xs font-semibold text-white hover:bg-[var(--t-accent-hover)] disabled:cursor-not-allowed disabled:bg-[var(--t-surface-3)] disabled:text-[var(--t-text-muted)]"
         >
           {busy
             ? `Extracting .${docType} text locally…`

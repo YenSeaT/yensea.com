@@ -283,11 +283,14 @@ export function FolderCompareView({ onOpenFileInDiff }: FolderCompareViewProps) 
       if (left && !right) return { relPath, status: "left-only", left, right: null };
       if (!left && right) return { relPath, status: "right-only", left: null, right };
       let same = false;
-      if (left!.text !== undefined && right!.text !== undefined) {
+      if (compareMode === "fast") {
+        // Fast mode strictly compares byte size only (even for in-memory sample files)
+        same = left!.size === right!.size;
+      } else if (left!.text !== undefined && right!.text !== undefined) {
         same = left!.text === right!.text;
       } else if (left!.size !== right!.size) {
         same = false;
-      } else if (compareMode === "sha256" && relPath in hashResults) {
+      } else if (relPath in hashResults) {
         same = hashResults[relPath];
       } else {
         same = true;
@@ -505,13 +508,16 @@ export function FolderCompareView({ onOpenFileInDiff }: FolderCompareViewProps) 
                 placeholder="Filter path…"
                 className="h-7 w-36 rounded border border-[var(--t-border)] bg-[var(--t-surface)] px-2 font-mono text-[11px]"
               />
-              <input
-                type="text"
-                value={excludes}
-                onChange={(e) => setExcludes(e.target.value)}
-                title="Comma-separated folder names to exclude"
-                className="hidden h-7 w-44 rounded border border-[var(--t-border)] bg-[var(--t-surface)] px-2 font-mono text-[10px] text-[var(--t-text-muted)] xl:block"
-              />
+              <label className="hidden items-center gap-1 font-mono text-[10px] text-[var(--t-text-muted)] xl:flex">
+                <span>Exclude:</span>
+                <input
+                  type="text"
+                  value={excludes}
+                  onChange={(e) => setExcludes(e.target.value)}
+                  title="Comma-separated folder names to exclude"
+                  className="h-7 w-60 rounded border border-[var(--t-border)] bg-[var(--t-surface)] px-2 font-mono text-[10px] text-[var(--t-text)]"
+                />
+              </label>
               <button
                 type="button"
                 disabled={busy}
@@ -542,7 +548,27 @@ export function FolderCompareView({ onOpenFileInDiff }: FolderCompareViewProps) 
                 </tr>
               </thead>
               <tbody className="divide-y divide-[var(--t-border-subtle)]">
-                {visibleEntries.map((entry) => (
+                {visibleEntries.length === 0 ? (
+                  <tr>
+                    <td
+                      colSpan={5}
+                      className="px-4 py-8 text-center font-mono text-xs text-[var(--t-text-muted)]"
+                    >
+                      No files match{search ? ` "${search}"` : " this filter"}.{" "}
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSearch("");
+                          setFilter("all");
+                        }}
+                        className="font-semibold text-[var(--t-accent)] hover:underline"
+                      >
+                        Clear filter
+                      </button>
+                    </td>
+                  </tr>
+                ) : (
+                  visibleEntries.map((entry) => (
                   <tr
                     key={entry.relPath}
                     onDoubleClick={() => void openEntry(entry)}
@@ -591,7 +617,8 @@ export function FolderCompareView({ onOpenFileInDiff }: FolderCompareViewProps) 
                       </button>
                     </td>
                   </tr>
-                ))}
+                ))
+                )}
               </tbody>
             </table>
           </div>

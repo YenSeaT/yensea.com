@@ -212,6 +212,13 @@ export function DiffStudio() {
   const [cursorInfo, setCursorInfo] = useState<{ side: "L" | "R"; ln: number; col: number } | null>(
     null
   );
+  const [copiedSide, setCopiedSide] = useState<"L" | "R" | null>(null);
+
+  const copyPath = (side: "L" | "R", path: string) => {
+    void navigator.clipboard?.writeText(path);
+    setCopiedSide(side);
+    window.setTimeout(() => setCopiedSide((cur) => (cur === side ? null : cur)), 1500);
+  };
 
   const updateCursor = (e: React.SyntheticEvent<HTMLTextAreaElement>, side: "L" | "R") => {
     const el = e.currentTarget;
@@ -874,9 +881,10 @@ export function DiffStudio() {
                   <button
                     key={l.id}
                     type="button"
+                    disabled={mode === "html" && htmlMode === "preview" && l.id === "inline"}
                     title={l.title}
                     onClick={() => setLayout(l.id)}
-                    className={`rounded px-2 py-1 text-[11px] font-medium transition-colors ${
+                    className={`rounded px-2 py-1 text-[11px] font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-35 ${
                       layout === l.id
                         ? "bg-[var(--t-accent-soft)] text-[var(--t-accent)]"
                         : "text-[var(--t-text-muted)] hover:text-[var(--t-text)]"
@@ -1134,11 +1142,11 @@ export function DiffStudio() {
             <span className="truncate">{leftName}</span>
             <button
               type="button"
-              onClick={() => void navigator.clipboard?.writeText(leftName)}
+              onClick={() => copyPath("L", leftName)}
               title="Copy left path"
-              className="shrink-0 opacity-60 hover:opacity-100"
+              className="shrink-0 opacity-70 hover:opacity-100"
             >
-              ⧉
+              {copiedSide === "L" ? "✓" : "⧉"}
             </button>
           </div>
           <div className="flex min-w-0 items-center gap-1.5 truncate">
@@ -1146,11 +1154,11 @@ export function DiffStudio() {
             <span className="truncate">{rightName}</span>
             <button
               type="button"
-              onClick={() => void navigator.clipboard?.writeText(rightName)}
+              onClick={() => copyPath("R", rightName)}
               title="Copy right path"
-              className="shrink-0 opacity-60 hover:opacity-100"
+              className="shrink-0 opacity-70 hover:opacity-100"
             >
-              ⧉
+              {copiedSide === "R" ? "✓" : "⧉"}
             </button>
           </div>
         </div>
@@ -1497,9 +1505,19 @@ export function DiffStudio() {
             <div>Excel / CSV Side-by-Side · Arrows navigate · Enter/dbl-click edits</div>
             <div>100% local in browser RAM</div>
           </>
+        ) : mode === "images" ? (
+          <>
+            <div>Image Diff · Side-by-Side · Swipe · Onion Skin · Pixel Heatmap</div>
+            <div>100% local in browser RAM</div>
+          </>
+        ) : mode === "docs" ? (
+          <>
+            <div>Document Text Diff · OOXML (.docx) &amp; local pdf.js (.pdf)</div>
+            <div>100% local in browser RAM</div>
+          </>
         ) : (
           <>
-            <div>Folder Compare · Click any file to diff · Export ZIP report</div>
+            <div>Folder &amp; ZIP Compare · Click any file to diff · Export ZIP report</div>
             <div>100% local in browser RAM</div>
           </>
         )}
