@@ -310,7 +310,7 @@ export function FolderCompareView({ onOpenFileInDiff }: FolderCompareViewProps) 
   const [filter, setFilter] = useState<"all" | "modified" | "orphans" | "same">("all");
   const [search, setSearch] = useState("");
   const [compareMode, setCompareMode] = useState<"fast" | "sha256">("sha256");
-  const [viewMode, setViewMode] = useState<"tree" | "flat">("tree");
+  const [viewMode, setViewMode] = useState<"split" | "tree" | "flat">("split");
   const [collapsedDirs, setCollapsedDirs] = useState<Set<string>>(() => new Set());
   const [selectedPaths, setSelectedPaths] = useState<string[]>([]);
   const [scopeFolder, setScopeFolder] = useState<string | null>(null);
@@ -704,10 +704,11 @@ export function FolderCompareView({ onOpenFileInDiff }: FolderCompareViewProps) 
             <div className="flex flex-wrap items-center gap-2">
               <div
                 className="inline-flex rounded border border-[var(--t-border)] bg-[var(--t-surface)] p-0.5"
-                title="Switch between Beyond Compare Tree view and Flat list"
+                title="Switch between Beyond Compare side-by-side Split tree, unified Tree, and Flat list"
               >
                 {(
                   [
+                    { id: "split", label: "Split" },
                     { id: "tree", label: "Tree" },
                     { id: "flat", label: "Flat" },
                   ] as const
@@ -726,7 +727,7 @@ export function FolderCompareView({ onOpenFileInDiff }: FolderCompareViewProps) 
                   </button>
                 ))}
               </div>
-              {viewMode === "tree" && treeData.allDirPaths.length > 0 && (
+              {viewMode !== "flat" && treeData.allDirPaths.length > 0 && (
                 <div className="inline-flex items-center gap-1">
                   <button
                     type="button"
@@ -830,7 +831,261 @@ export function FolderCompareView({ onOpenFileInDiff }: FolderCompareViewProps) 
             </div>
           )}
 
-          {/* File Tree Table */}
+          {/* Beyond Compare Side-by-Side Split Folder Tree OR Unified Tree / Flat Table */}
+          {viewMode === "split" ? (
+            <div className="flex min-h-0 flex-1 flex-col overflow-hidden bg-[var(--t-surface)]">
+              {/* Split Header */}
+              <div className="grid shrink-0 grid-cols-[1fr_48px_1fr] border-b border-[var(--t-border)] bg-[var(--t-surface-2)] font-mono text-[10px] uppercase text-[var(--t-text-muted)]">
+                <div className="flex items-center justify-between px-3 py-2">
+                  <span className="truncate font-semibold text-[var(--t-text)]">
+                    L · {leftName || "Left Folder"}
+                  </span>
+                  <span>Size</span>
+                </div>
+                <div className="flex items-center justify-center border-x border-[var(--t-border)] py-2 font-bold">
+                  ⇄
+                </div>
+                <div className="flex items-center justify-between px-3 py-2">
+                  <span className="truncate font-semibold text-[var(--t-text)]">
+                    R · {rightName || "Right Folder"}
+                  </span>
+                  <span>Size / Action</span>
+                </div>
+              </div>
+
+              {/* Single synchronized scroll body — guaranteed 0px drift */}
+              <div className="min-h-0 flex-1 overflow-auto font-mono text-xs">
+                {visibleEntries.length === 0 ? (
+                  <div className="px-4 py-8 text-center font-mono text-xs text-[var(--t-text-muted)]">
+                    No files match{search ? ` "${search}"` : " this filter"}.{" "}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSearch("");
+                        setFilter("all");
+                        setScopeFolder(null);
+                      }}
+                      className="font-semibold text-[var(--t-accent)] hover:underline"
+                    >
+                      Clear filter
+                    </button>
+                  </div>
+                ) : (
+                  treeRows.map((row) => {
+                    const hasLeft = row.status !== "right-only";
+                    const hasRight = row.status !== "left-only";
+                    const centerSym =
+                      row.status === "modified"
+                        ? "≠"
+                        : row.status === "left-only"
+                          ? "←"
+                          : row.status === "right-only"
+                            ? "→"
+                            : "=";
+                    const centerCls =
+                      row.status === "modified"
+                        ? "bg-[var(--diff-mod-bg)] text-[var(--diff-mod-text)]"
+                        : row.status === "left-only"
+                          ? "bg-[var(--diff-del-bg)] text-[var(--diff-del-text)]"
+                          : row.status === "right-only"
+                            ? "bg-[var(--diff-add-bg)] text-[var(--diff-add-text)]"
+                            : "text-[var(--t-text-faint)]";
+                    const leftBg = !hasLeft
+                      ? "diff-filler-cell"
+                      : row.status === "modified"
+                        ? "bg-[var(--diff-mod-bg)]/50"
+                        : row.status === "left-only"
+                          ? "bg-[var(--diff-del-bg)]/60"
+                          : "";
+                    const rightBg = !hasRight
+                      ? "diff-filler-cell"
+                      : row.status === "modified"
+                        ? "bg-[var(--diff-mod-bg)]/50"
+                        : row.status === "right-only"
+                          ? "bg-[var(--diff-add-bg)]/60"
+                          : "";
+
+                    if (row.kind === "dir") {
+                      return (
+                        <div
+                          key={`split-dir:${row.path}`}
+                          onClick={() => toggleDir(row.path)}
+                          className="grid cursor-pointer grid-cols-[1fr_48px_1fr] border-b border-[var(--t-border-subtle)] bg-[var(--t-surface-2)]/50 font-semibold hover:bg-[var(--t-surface-2)]"
+                        >
+                          {/* LEFT FOLDER */}
+                          <div className={`flex min-w-0 items-center justify-between gap-2 px-3 py-1.5 ${leftBg}`}>
+                            {hasLeft ? (
+                              <div
+                                style={{ paddingLeft: `${row.depth * 18}px` }}
+                                className="flex min-w-0 items-center gap-1.5"
+                              >
+                                <span className="w-3 shrink-0 text-center text-[10px] text-[var(--t-text-muted)]">
+                                  {row.collapsed ? "▸" : "▾"}
+                                </span>
+                                <span aria-hidden="true" className="text-[12px]">
+                                  {row.collapsed ? "📁" : "📂"}
+                                </span>
+                                <span className="truncate text-[var(--t-text)]">{row.name}</span>
+                                <span className="shrink-0 text-[10px] font-normal text-[var(--t-text-faint)]">
+                                  ({row.fileCount})
+                                </span>
+                              </div>
+                            ) : (
+                              <span className="select-none text-transparent">—</span>
+                            )}
+                            <span className="shrink-0 text-[10px] font-normal text-[var(--t-text-muted)]">
+                              {hasLeft ? formatBytes(row.leftSize) : ""}
+                            </span>
+                          </div>
+
+                          {/* CENTER */}
+                          <div
+                            title={`Folder status: ${row.status}`}
+                            className={`flex items-center justify-center border-x border-[var(--t-border)] text-xs font-bold ${centerCls}`}
+                          >
+                            {centerSym}
+                          </div>
+
+                          {/* RIGHT FOLDER */}
+                          <div className={`flex min-w-0 items-center justify-between gap-2 px-3 py-1.5 ${rightBg}`}>
+                            {hasRight ? (
+                              <div
+                                style={{ paddingLeft: `${row.depth * 18}px` }}
+                                className="flex min-w-0 items-center gap-1.5"
+                              >
+                                <span className="w-3 shrink-0 text-center text-[10px] text-[var(--t-text-muted)]">
+                                  {row.collapsed ? "▸" : "▾"}
+                                </span>
+                                <span aria-hidden="true" className="text-[12px]">
+                                  {row.collapsed ? "📁" : "📂"}
+                                </span>
+                                <span className="truncate text-[var(--t-text)]">{row.name}</span>
+                                {row.diffCount > 0 && (
+                                  <span className="shrink-0 rounded bg-[var(--diff-mod-bg)] px-1 text-[9px] font-semibold text-[var(--diff-mod-text)]">
+                                    {row.diffCount} diff
+                                  </span>
+                                )}
+                              </div>
+                            ) : (
+                              <span className="select-none text-transparent">—</span>
+                            )}
+                            <div className="flex shrink-0 items-center gap-2">
+                              <span className="text-[10px] font-normal text-[var(--t-text-muted)]">
+                                {hasRight ? formatBytes(row.rightSize) : ""}
+                              </span>
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setScopeFolder(row.path);
+                                }}
+                                className="text-[10px] font-semibold text-[var(--t-accent)] hover:underline"
+                              >
+                                Scope
+                              </button>
+                            </div>
+                          </div>
+                        </div>
+                      );
+                    }
+
+                    const entry = row.entry!;
+                    const checked = selectedPaths.includes(entry.relPath);
+                    return (
+                      <div
+                        key={`split-file:${entry.relPath}`}
+                        onDoubleClick={() => void openEntry(entry)}
+                        className={`grid cursor-pointer grid-cols-[1fr_48px_1fr] border-b border-[var(--t-border-subtle)] hover:bg-[var(--t-surface-2)]/60 ${
+                          checked ? "ring-1 ring-inset ring-[var(--t-accent)]" : ""
+                        }`}
+                      >
+                        {/* LEFT FILE */}
+                        <div className={`flex min-w-0 items-center justify-between gap-2 px-3 py-1.5 ${leftBg}`}>
+                          <div className="flex min-w-0 items-center gap-1.5">
+                            <input
+                              type="checkbox"
+                              checked={checked}
+                              onChange={() => toggleSelectFile(entry.relPath)}
+                              title="Select 2 files to compare directly"
+                              className="shrink-0 cursor-pointer accent-[var(--t-accent)]"
+                            />
+                            {hasLeft ? (
+                              <div
+                                style={{ paddingLeft: `${row.depth * 18 + 6}px` }}
+                                className="flex min-w-0 items-center gap-1.5"
+                              >
+                                <span aria-hidden="true" className="text-[11px] opacity-60">
+                                  📄
+                                </span>
+                                <span className="truncate font-medium text-[var(--t-text)]">
+                                  {row.name}
+                                </span>
+                                {entry.hashChecked && (
+                                  <span className="hidden shrink-0 text-[9px] text-[var(--t-text-faint)] sm:inline">
+                                    SHA-256
+                                  </span>
+                                )}
+                              </div>
+                            ) : (
+                              <span className="select-none pl-4 text-[10px] italic text-[var(--t-text-faint)]">
+                                (missing on left)
+                              </span>
+                            )}
+                          </div>
+                          <span className="shrink-0 text-[10px] text-[var(--t-text-muted)]">
+                            {hasLeft ? formatBytes(entry.left?.size ?? null) : ""}
+                          </span>
+                        </div>
+
+                        {/* CENTER STATUS / DIFF */}
+                        <button
+                          type="button"
+                          onClick={() => void openEntry(entry)}
+                          title="Open file diff"
+                          className={`flex items-center justify-center border-x border-[var(--t-border)] text-xs font-bold hover:brightness-95 ${centerCls}`}
+                        >
+                          {centerSym}
+                        </button>
+
+                        {/* RIGHT FILE */}
+                        <div className={`flex min-w-0 items-center justify-between gap-2 px-3 py-1.5 ${rightBg}`}>
+                          {hasRight ? (
+                            <div
+                              style={{ paddingLeft: `${row.depth * 18 + 12}px` }}
+                              className="flex min-w-0 items-center gap-1.5"
+                            >
+                              <span aria-hidden="true" className="text-[11px] opacity-60">
+                                📄
+                              </span>
+                              <span className="truncate font-medium text-[var(--t-text)]">
+                                {row.name}
+                              </span>
+                            </div>
+                          ) : (
+                            <span className="select-none pl-4 text-[10px] italic text-[var(--t-text-faint)]">
+                              (missing on right)
+                            </span>
+                          )}
+                          <div className="flex shrink-0 items-center gap-2">
+                            <span className="text-[10px] text-[var(--t-text-muted)]">
+                              {hasRight ? formatBytes(entry.right?.size ?? null) : ""}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => void openEntry(entry)}
+                              className="text-[10px] font-semibold text-[var(--t-accent)] hover:underline"
+                            >
+                              Diff →
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })
+                )}
+              </div>
+            </div>
+          ) : (
           <div className="min-h-0 flex-1 overflow-auto bg-[var(--t-surface)]">
             <table className="w-full border-collapse text-left font-mono text-xs">
               <thead className="sticky top-0 z-10 bg-[var(--t-surface-2)] text-[10px] uppercase text-[var(--t-text-muted)]">
@@ -1077,6 +1332,7 @@ export function FolderCompareView({ onOpenFileInDiff }: FolderCompareViewProps) 
               </tbody>
             </table>
           </div>
+          )}
         </>
       )}
     </div>
