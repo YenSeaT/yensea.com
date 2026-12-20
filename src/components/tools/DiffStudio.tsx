@@ -96,6 +96,16 @@ interface HistorySnapshot {
   rightText: string;
 }
 
+interface FolderFileTab {
+  id: string;
+  label: string;
+  leftName: string;
+  rightName: string;
+  leftText: string;
+  rightText: string;
+  isHtml: boolean;
+}
+
 
 function downloadFile(content: string, filename: string, mime = "text/plain;charset=utf-8") {
   const blob = new Blob([content], { type: mime });
@@ -208,6 +218,8 @@ export function DiffStudio() {
   const [leftName, setLeftName] = useState("config-v2.4.json");
   const [rightName, setRightName] = useState("config-v2.5.json");
   const [history, setHistory] = useState<HistorySnapshot[]>([]);
+  const [folderTabs, setFolderTabs] = useState<FolderFileTab[]>([]);
+  const [activeFolderTabId, setActiveFolderTabId] = useState<string | null>(null);
   const [dragSide, setDragSide] = useState<"left" | "right" | null>(null);
 
   // Active row for WinMerge/Beyond Compare bottom Line Compare inspector
@@ -1285,6 +1297,89 @@ export function DiffStudio() {
         </div>
       )}
 
+      {/* Beyond Compare Session Tabs (shown whenever files are opened from Folders / ZIP) */}
+      {folderTabs.length > 0 && (mode === "folders" || mode === "text" || mode === "html") && (
+        <div className="flex shrink-0 items-center gap-1 overflow-x-auto border-b border-[var(--t-border)] bg-[var(--t-surface-2)] px-2 pt-1 font-mono text-[11px]">
+          <button
+            type="button"
+            onClick={() => {
+              setActiveFolderTabId(null);
+              setMode("folders");
+            }}
+            className={`inline-flex shrink-0 items-center gap-1.5 rounded-t-md border border-b-0 px-2.5 py-1 transition-colors ${
+              mode === "folders"
+                ? "border-[var(--t-border)] bg-[var(--t-surface)] font-semibold text-[var(--t-accent)]"
+                : "border-transparent text-[var(--t-text-muted)] hover:bg-[var(--t-surface)]/60 hover:text-[var(--t-text)]"
+            }`}
+          >
+            <span aria-hidden="true">📁</span>
+            <span>Folders</span>
+          </button>
+          {folderTabs.map((tab) => {
+            const isActive = mode !== "folders" && activeFolderTabId === tab.id;
+            return (
+              <div
+                key={tab.id}
+                className={`group inline-flex shrink-0 items-center gap-1.5 rounded-t-md border border-b-0 px-2.5 py-1 transition-colors ${
+                  isActive
+                    ? "border-[var(--t-border)] bg-[var(--t-surface)] font-semibold text-[var(--t-text)]"
+                    : "border-transparent text-[var(--t-text-muted)] hover:bg-[var(--t-surface)]/60 hover:text-[var(--t-text)]"
+                }`}
+              >
+                <button
+                  type="button"
+                  onClick={() => {
+                    setActiveFolderTabId(tab.id);
+                    setLeftName(tab.leftName);
+                    setRightName(tab.rightName);
+                    setLeftText(tab.leftText);
+                    setRightText(tab.rightText);
+                    setMode(tab.isHtml ? "html" : "text");
+                    if (tab.isHtml) setHtmlMode("formatted");
+                    setEditMode(false);
+                    setActiveHunkIdx(0);
+                    setSelectedRowIdx(null);
+                  }}
+                  className="inline-flex items-center gap-1"
+                  title={`${tab.leftName} vs ${tab.rightName}`}
+                >
+                  <span aria-hidden="true" className="text-[10px] opacity-70">
+                    📄
+                  </span>
+                  <span className="max-w-[160px] truncate">{tab.label}</span>
+                </button>
+                <button
+                  type="button"
+                  aria-label={`Close ${tab.label}`}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    const remaining = folderTabs.filter((t) => t.id !== tab.id);
+                    setFolderTabs(remaining);
+                    if (activeFolderTabId === tab.id) {
+                      if (remaining.length > 0) {
+                        const fallback = remaining[remaining.length - 1];
+                        setActiveFolderTabId(fallback.id);
+                        setLeftName(fallback.leftName);
+                        setRightName(fallback.rightName);
+                        setLeftText(fallback.leftText);
+                        setRightText(fallback.rightText);
+                        setMode(fallback.isHtml ? "html" : "text");
+                      } else {
+                        setActiveFolderTabId(null);
+                        setMode("folders");
+                      }
+                    }
+                  }}
+                  className="rounded px-0.5 text-[10px] opacity-60 hover:bg-[var(--t-surface-3)] hover:opacity-100"
+                >
+                  ×
+                </button>
+              </div>
+            );
+          })}
+        </div>
+      )}
+
       {/* Actionable Breadcrumb Path Bar (Jenkins / Google Drive style) */}
       {mode !== "excel" && mode !== "folders" && mode !== "images" && mode !== "docs" && mode !== "3way" && mode !== "hex" && (
         <div className="flex shrink-0 items-center justify-between gap-4 border-b border-[var(--t-border-subtle)] bg-[var(--t-surface-2)]/60 px-3 py-1 font-mono text-[10px] text-[var(--t-text-muted)]">
@@ -1381,6 +1476,14 @@ export function DiffStudio() {
       <div className={mode === "folders" ? "flex min-h-0 flex-1 flex-col overflow-hidden" : "hidden"}>
         <FolderCompareView
           onOpenFileInDiff={(payload) => {
+            const tabId = `${payload.leftName}::${payload.rightName}`;
+            const label = payload.rightName.split("/").pop() || payload.leftName.split("/").pop() || "Diff";
+            setFolderTabs((prev) =>
+              prev.some((t) => t.id === tabId)
+                ? prev
+                : [...prev, { id: tabId, label, ...payload }]
+            );
+            setActiveFolderTabId(tabId);
             setLeftName(payload.leftName);
             setRightName(payload.rightName);
             setLeftText(payload.leftText);
