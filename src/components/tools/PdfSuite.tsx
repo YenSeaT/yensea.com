@@ -1,437 +1,1024 @@
 "use client";
 
-import { useState } from "react";
-import { PDFDocument, StandardFonts, degrees, rgb } from "pdf-lib";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  WATERMARK_CSS_COLORS,
+  buildOutputPdf,
+  createSamplePdfBytes,
+  loadPdfIntoItems,
+  parsePageRangeSelection,
+  type PdfPageItem,
+  type PdfSource,
+  type WatermarkConfig,
+} from "@/lib/pdfEngine";
 
-type PdfMode = "merge" | "split" | "watermark";
+type InspectorTab = "organize" | "watermark";
+type ThumbSize = "sm" | "md" | "lg";
 
-interface LoadedPdf {
-  id: string;
-  name: string;
-  size: number;
-  pageCount: number;
-  bytes: ArrayBuffer;
-}
+const THUMB_GRID_CLS: Record<ThumbSize, string> = {
+  sm: "grid-cols-3 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-6",
+  md: "grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5",
+  lg: "grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4",
+};
 
-function downloadBlob(bytes: Uint8Array, filename: string) {
+const WM_PRESETS = ["CONFIDENTIAL", "DRAFT", "INTERNAL USE ONLY", "DO NOT DISTRIBUTE"];
+
+function triggerPdfDownload(bytes: Uint8Array, filename: string) {
   const blob = new Blob([new Uint8Array(bytes)], { type: "application/pdf" });
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
   a.href = url;
   a.download = filename;
   a.click();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
-}
-
-function parsePageRanges(input: string, maxPage: number): number[] {
-  const pages = new Set<number>();
-  const parts = input.split(",").map((s) => s.trim()).filter(Boolean);
-  for (const part of parts) {
-    if (part.includes("-")) {
-      const [startStr, endStr] = part.split("-").map((s) => s.trim());
-      const start = Number(startStr);
-      const end = Number(endStr);
-      if (Number.isInteger(start) && Number.isInteger(end) && start >= 1 && end >= start) {
-        for (let p = start; p <= Math.min(end, maxPage); p++) {
-          pages.add(p - 1);
-        }
-      }
-    } else {
-      const p = Number(part);
-      if (Number.isInteger(p) && p >= 1 && p <= maxPage) {
-        pages.add(p - 1);
-      }
-    }
-  }
-  return Array.from(pages).sort((a, b) => a - b);
+  setTimeout(() => URL.revokeObjectURL(url), 1500);
 }
 
 export function PdfSuite() {
-  const [mode, setMode] = useState<PdfMode>("merge");
+  const [sources, setSources] = useState<Map<string, PdfSource>>(() => new Map());
+  const [pages, setPages] = useState<PdfPageItem[]>([]);
+  const [history, setHistory] = useState<PdfPageItem[][]>([]);
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set());
+  const [focusedId, setFocusedId] = useState<string | null>(null);
+  const [inspectorTab, setInspectorTab] = useState<InspectorTab>("organize");
+  const [thumbSize, setThumbSize] = useState<ThumbSize>("md");
+  const [rangeInput, setRangeInput] = useState("");
   const [busy, setBusy] = useState(false);
-  const [status, setStatus] = useState<string | null>(null);
+  const [busyLabel, setBusyLabel] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [status, setStatus] = useState<string | null>(null);
+  const [dragOverWorkspace, setDragOverWorkspace] = useState(false);
+  const [dragPageIdx, setDragPageIdx] = useState<number | null>(null);
+  const [dragTargetIdx, setDragTargetIdx] = useState<number | null>(null);
 
-  // Merge state
-  const [mergeFiles, setMergeFiles] = useState<LoadedPdf[]>([]);
+  // Watermark live config
+  const [watermark, setWatermark] = useState<WatermarkConfig>({
+    enabled: false,
+    text: "CONFIDENTIAL",
+    color: "red",
+    opacity: 0.28,
+    angle: 35,
+    fontSize: 42,
+    position: "center",
+  });
 
-  // Split state
-  const [splitFile, setSplitFile] = useState<LoadedPdf | null>(null);
-  const [pageRange, setPageRange] = useState("1-3");
+  // Preview-before-download modal state (rendered via local pdfjs canvas so it works everywhere, including embedded webviews)
+  const [previewModal, setPreviewModal] = useState<{
+    bytes: Uint8Array;
+    filename: string;
+    pageCount: number;
+    pageImages: string[];
+  } | null>(null);
 
-  // Watermark state
-  const [wmFile, setWmFile] = useState<LoadedPdf | null>(null);
-  const [wmText, setWmText] = useState("CONFIDENTIAL — INTERNAL USE ONLY");
-  const [wmOpacity, setWmOpacity] = useState(0.22);
-  const [wmColor, setWmColor] = useState<"red" | "slate" | "blue">("red");
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
-  const readPdfFile = async (file: File): Promise<LoadedPdf> => {
-    const bytes = await file.arrayBuffer();
-    const doc = await PDFDocument.load(bytes, { ignoreEncryption: false });
-    return {
-      id: `${file.name}-${file.size}-${Math.random().toString(36).slice(2, 8)}`,
-      name: file.name,
-      size: file.size,
-      pageCount: doc.getPageCount(),
-      bytes,
+  const closePreview = useCallback(() => {
+    setPreviewModal(null);
+  }, []);
+
+  const pushHistory = useCallback(() => {
+    setHistory((prev) => [...prev.slice(-19), pages]);
+  }, [pages]);
+
+  const undo = useCallback(() => {
+    setHistory((prev) => {
+      if (prev.length === 0) return prev;
+      const last = prev[prev.length - 1];
+      setPages(last);
+      return prev.slice(0, -1);
+    });
+  }, []);
+
+  // Keyboard Undo (Ctrl+Z) & Escape to close preview modal
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      const isInput = target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA");
+      if (e.key === "Escape" && previewModal) {
+        closePreview();
+      } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z" && !isInput && history.length > 0) {
+        e.preventDefault();
+        undo();
+      }
     };
-  };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [previewModal, closePreview, history.length, undo]);
 
-  const handleMergeUpload = async (files: FileList | null) => {
-    if (!files?.length) return;
+  const ingestFiles = async (files: FileList | File[]) => {
+    const list = Array.from(files).filter(
+      (f) => f.type === "application/pdf" || /\.pdf$/i.test(f.name)
+    );
+    if (list.length === 0) {
+      setError("Please select one or more valid .pdf files.");
+      return;
+    }
+    setBusy(true);
+    setBusyLabel(`Rendering thumbnails for ${list.length} PDF(s)…`);
     setError(null);
     setStatus(null);
     try {
-      const loaded = await Promise.all(Array.from(files).map(readPdfFile));
-      setMergeFiles((prev) => [...prev, ...loaded]);
+      const nextSources = new Map(sources);
+      const addedItems: PdfPageItem[] = [];
+      for (const file of list) {
+        const bytes = new Uint8Array(await file.arrayBuffer());
+        const { source, items } = await loadPdfIntoItems(bytes, file.name);
+        nextSources.set(source.id, source);
+        addedItems.push(...items);
+      }
+      if (pages.length > 0) pushHistory();
+      setSources(nextSources);
+      setPages((prev) => [...prev, ...addedItems]);
+      if (!focusedId && addedItems[0]) setFocusedId(addedItems[0].id);
+      setStatus(`Added ${addedItems.length} page(s) from ${list.length} PDF(s) locally.`);
     } catch {
-      setError("Could not read one or more PDFs (ensure they are valid, unencrypted PDF files).");
+      setError("Could not open PDF. Make sure the file is valid and not password-protected.");
+    } finally {
+      setBusy(false);
+      setBusyLabel("");
     }
   };
 
-  const moveMergeFile = (index: number, delta: -1 | 1) => {
-    setMergeFiles((prev) => {
-      const next = [...prev];
-      const target = index + delta;
-      if (target < 0 || target >= next.length) return prev;
-      [next[index], next[target]] = [next[target], next[index]];
+  const loadSample = async () => {
+    setBusy(true);
+    setBusyLabel("Generating 4-page sample PDF locally…");
+    setError(null);
+    setStatus(null);
+    try {
+      const bytes = await createSamplePdfBytes();
+      const { source, items } = await loadPdfIntoItems(bytes, "FWS-SOI3-Sample.pdf");
+      setSources(new Map([[source.id, source]]));
+      setPages(items);
+      setHistory([]);
+      setSelectedIds(new Set());
+      setFocusedId(items[0]?.id ?? null);
+      setStatus("Loaded 4-page sample avionics PDF locally.");
+    } catch {
+      setError("Failed to generate sample PDF.");
+    } finally {
+      setBusy(false);
+      setBusyLabel("");
+    }
+  };
+
+  const toggleSelect = (id: string) => {
+    setFocusedId(id);
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
       return next;
     });
   };
 
-  const runMerge = async () => {
-    if (mergeFiles.length < 2) {
-      setError("Add at least 2 PDF files to merge.");
+  const selectAll = () => setSelectedIds(new Set(pages.map((p) => p.id)));
+  const clearSelection = () => setSelectedIds(new Set());
+  const selectOdd = () =>
+    setSelectedIds(new Set(pages.filter((_, i) => i % 2 === 0).map((p) => p.id)));
+  const selectEven = () =>
+    setSelectedIds(new Set(pages.filter((_, i) => i % 2 === 1).map((p) => p.id)));
+  const invertSelection = () =>
+    setSelectedIds((prev) => new Set(pages.filter((p) => !prev.has(p.id)).map((p) => p.id)));
+
+  const applyRangeSelect = () => {
+    const idxs = parsePageRangeSelection(rangeInput, pages.length);
+    if (idxs.size === 0) {
+      setError(`Enter valid page numbers (1–${pages.length}), e.g. 1-2, 4.`);
+      return;
+    }
+    setError(null);
+    const next = new Set<string>();
+    idxs.forEach((i) => {
+      if (pages[i]) next.add(pages[i].id);
+    });
+    setSelectedIds(next);
+    const first = Array.from(idxs)[0];
+    if (pages[first]) setFocusedId(pages[first].id);
+  };
+
+  const rotatePage = (id: string, delta: 90 | -90) => {
+    pushHistory();
+    setPages((prev) =>
+      prev.map((p) =>
+        p.id === id ? { ...p, rotation: (p.rotation + delta + 360) % 360 } : p
+      )
+    );
+  };
+
+  const rotateSelected = (delta: 90 | -90) => {
+    if (selectedIds.size === 0) return;
+    pushHistory();
+    setPages((prev) =>
+      prev.map((p) =>
+        selectedIds.has(p.id) ? { ...p, rotation: (p.rotation + delta + 360) % 360 } : p
+      )
+    );
+  };
+
+  const duplicatePage = (idx: number) => {
+    pushHistory();
+    const target = pages[idx];
+    if (!target) return;
+    const copy: PdfPageItem = {
+      ...target,
+      id: `${target.sourceId}-dup-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+    };
+    setPages((prev) => [...prev.slice(0, idx + 1), copy, ...prev.slice(idx + 1)]);
+  };
+
+  const deletePage = (id: string) => {
+    pushHistory();
+    setPages((prev) => prev.filter((p) => p.id !== id));
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      next.delete(id);
+      return next;
+    });
+    if (focusedId === id) setFocusedId(null);
+  };
+
+  const deleteSelected = () => {
+    if (selectedIds.size === 0) return;
+    pushHistory();
+    setPages((prev) => prev.filter((p) => !selectedIds.has(p.id)));
+    setSelectedIds(new Set());
+    setFocusedId(null);
+  };
+
+  const movePage = (fromIdx: number, toIdx: number) => {
+    if (fromIdx === toIdx || toIdx < 0 || toIdx >= pages.length) return;
+    pushHistory();
+    setPages((prev) => {
+      const next = [...prev];
+      const [moved] = next.splice(fromIdx, 1);
+      next.splice(toIdx, 0, moved);
+      return next;
+    });
+  };
+
+  const buildAndAct = async (action: "preview" | "download", onlySelected: boolean) => {
+    const targetPages = onlySelected
+      ? pages.filter((p) => selectedIds.has(p.id))
+      : pages;
+    if (targetPages.length === 0) {
+      setError(onlySelected ? "Select at least one page to extract." : "Add a PDF first.");
       return;
     }
     setBusy(true);
+    setBusyLabel("Building output PDF locally…");
     setError(null);
     try {
-      const merged = await PDFDocument.create();
-      for (const item of mergeFiles) {
-        const src = await PDFDocument.load(item.bytes);
-        const copied = await merged.copyPages(src, src.getPageIndices());
-        copied.forEach((p) => merged.addPage(p));
-      }
-      const out = await merged.save();
-      downloadBlob(out, "yensea-merged.pdf");
-      setStatus(`Merged ${mergeFiles.length} PDFs (${merged.getPageCount()} pages total) locally.`);
-    } catch {
-      setError("Failed to merge PDFs.");
-    } finally {
-      setBusy(false);
-    }
-  };
+      const outBytes = await buildOutputPdf(sources, targetPages, watermark);
+      const filename = onlySelected
+        ? "yensea-extracted.pdf"
+        : watermark.enabled
+          ? "yensea-watermarked.pdf"
+          : "yensea-organized.pdf";
 
-  const handleSingleUpload = async (
-    files: FileList | null,
-    setter: (pdf: LoadedPdf | null) => void
-  ) => {
-    if (!files?.[0]) return;
-    setError(null);
-    setStatus(null);
-    try {
-      const loaded = await readPdfFile(files[0]);
-      setter(loaded);
-      if (setter === setSplitFile) {
-        setPageRange(loaded.pageCount > 1 ? `1-${Math.min(3, loaded.pageCount)}` : "1");
-      }
-    } catch {
-      setError("Could not read PDF (ensure it is a valid, unencrypted PDF).");
-    }
-  };
-
-  const runSplit = async () => {
-    if (!splitFile) return;
-    const indices = parsePageRanges(pageRange, splitFile.pageCount);
-    if (!indices.length) {
-      setError(`Enter valid page numbers between 1 and ${splitFile.pageCount} (e.g. 1-3, 5).`);
-      return;
-    }
-    setBusy(true);
-    setError(null);
-    try {
-      const src = await PDFDocument.load(splitFile.bytes);
-      const outDoc = await PDFDocument.create();
-      const copied = await outDoc.copyPages(src, indices);
-      copied.forEach((p) => outDoc.addPage(p));
-      const out = await outDoc.save();
-      const base = splitFile.name.replace(/\.pdf$/i, "");
-      downloadBlob(out, `${base}-extracted.pdf`);
-      setStatus(`Extracted ${indices.length} page(s) locally.`);
-    } catch {
-      setError("Failed to extract pages.");
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const runWatermark = async () => {
-    if (!wmFile || !wmText.trim()) {
-      setError("Select a PDF and enter watermark text.");
-      return;
-    }
-    setBusy(true);
-    setError(null);
-    try {
-      const doc = await PDFDocument.load(wmFile.bytes);
-      const font = await doc.embedFont(StandardFonts.HelveticaBold);
-      const color =
-        wmColor === "red"
-          ? rgb(0.82, 0.16, 0.16)
-          : wmColor === "blue"
-            ? rgb(0.08, 0.42, 0.78)
-            : rgb(0.35, 0.42, 0.5);
-
-      for (const page of doc.getPages()) {
-        const { width, height } = page.getSize();
-        const fontSize = Math.max(18, Math.min(44, width / Math.max(10, wmText.length * 0.65)));
-        const textWidth = font.widthOfTextAtSize(wmText, fontSize);
-        page.drawText(wmText, {
-          x: Math.max(24, (width - textWidth * 0.7) / 2),
-          y: height * 0.38,
-          size: fontSize,
-          font,
-          color,
-          opacity: wmOpacity,
-          rotate: degrees(38),
+      if (action === "download") {
+        triggerPdfDownload(outBytes, filename);
+        setStatus(`Downloaded ${filename} (${targetPages.length} pages, ${(outBytes.length / 1024).toFixed(0)} KB).`);
+      } else {
+        // Re-render the actual compiled PDF bytes with pdf.js so every browser/webview shows the exact final output
+        const rendered = await loadPdfIntoItems(outBytes, filename);
+        setPreviewModal({
+          bytes: outBytes,
+          filename,
+          pageCount: targetPages.length,
+          pageImages: rendered.items.map((it) => it.thumbUrl),
         });
       }
-      const out = await doc.save();
-      const base = wmFile.name.replace(/\.pdf$/i, "");
-      downloadBlob(out, `${base}-watermarked.pdf`);
-      setStatus(`Watermarked ${doc.getPageCount()} page(s) locally.`);
     } catch {
-      setError("Failed to watermark PDF.");
+      setError("Failed to build output PDF.");
     } finally {
       setBusy(false);
+      setBusyLabel("");
     }
+  };
+
+  const focusedPage = useMemo(
+    () => pages.find((p) => p.id === focusedId) ?? pages[0] ?? null,
+    [pages, focusedId]
+  );
+
+  const focusedPageNumber = focusedPage
+    ? pages.findIndex((p) => p.id === focusedPage.id) + 1
+    : 0;
+
+  const renderWatermarkOverlay = (scaleFactor: number) => {
+    if (!watermark.enabled || !watermark.text.trim()) return null;
+    const posCls =
+      watermark.position === "top"
+        ? "items-start pt-4"
+        : watermark.position === "bottom"
+          ? "items-end pb-4"
+          : "items-center";
+    return (
+      <div
+        className={`pointer-events-none absolute inset-0 flex justify-center overflow-hidden ${posCls}`}
+      >
+        <span
+          style={{
+            color: WATERMARK_CSS_COLORS[watermark.color],
+            opacity: watermark.opacity,
+            fontSize: `${Math.max(8, watermark.fontSize * scaleFactor)}px`,
+            transform:
+              watermark.position === "center" ? `rotate(${-watermark.angle}deg)` : "none",
+          }}
+          className="select-none whitespace-nowrap font-sans font-extrabold tracking-wide"
+        >
+          {watermark.text}
+        </span>
+      </div>
+    );
   };
 
   return (
-    <div className="space-y-6">
-      {/* Mode Switcher */}
-      <div className="flex flex-wrap gap-2">
-        {(
-          [
-            { id: "merge", label: "Merge & Reorder" },
-            { id: "split", label: "Split / Extract Pages" },
-            { id: "watermark", label: "Confidential Watermark" },
-          ] as const
-        ).map((tab) => (
+    <div
+      onDragOver={(e) => {
+        if (e.dataTransfer.types.includes("Files")) {
+          e.preventDefault();
+          setDragOverWorkspace(true);
+        }
+      }}
+      onDragLeave={() => setDragOverWorkspace(false)}
+      onDrop={(e) => {
+        if (e.dataTransfer.files?.length) {
+          e.preventDefault();
+          setDragOverWorkspace(false);
+          void ingestFiles(e.dataTransfer.files);
+        }
+      }}
+      className={`flex h-[calc(100vh-44px)] flex-col overflow-hidden bg-[var(--t-bg)] ${
+        dragOverWorkspace ? "ring-2 ring-inset ring-[var(--t-accent)]" : ""
+      }`}
+    >
+      {/* Hidden multi-file picker */}
+      <input
+        ref={fileInputRef}
+        type="file"
+        accept="application/pdf,.pdf"
+        multiple
+        className="hidden"
+        onChange={(e) => {
+          if (e.target.files) void ingestFiles(e.target.files);
+          e.target.value = "";
+        }}
+      />
+
+      {/* TOP ADOBE-STYLE TOOLBAR */}
+      <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-[var(--t-border)] bg-[var(--t-surface)] px-3 py-1.5 text-xs">
+        <div className="flex flex-wrap items-center gap-1.5">
           <button
-            key={tab.id}
             type="button"
-            onClick={() => {
-              setMode(tab.id);
-              setError(null);
-              setStatus(null);
-            }}
-            className={`rounded-lg border px-4 py-2 font-mono text-xs font-semibold transition-colors ${
-              mode === tab.id
-                ? "border-[var(--accent)] bg-[var(--accent)] text-white dark:text-[#0b0f17]"
-                : "border-[var(--border)] bg-[var(--bg-secondary)] text-[var(--text-secondary)] hover:border-[var(--accent)]"
-            }`}
+            disabled={busy}
+            onClick={() => fileInputRef.current?.click()}
+            className="rounded-md bg-[var(--t-accent)] px-3 py-1 font-semibold text-white hover:bg-[var(--t-accent-hover)] disabled:opacity-50"
           >
-            {tab.label}
+            + Add PDFs
           </button>
-        ))}
-      </div>
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => void loadSample()}
+            className="rounded-md border border-[var(--t-border)] bg-[var(--t-surface-2)] px-2.5 py-1 font-mono text-[11px] font-medium text-[var(--t-text)] hover:border-[var(--t-accent)]"
+          >
+            Sample PDF
+          </button>
 
-      {error && (
-        <div className="rounded-xl border border-red-500/40 bg-red-500/10 px-4 py-3 text-sm text-red-500">
-          {error}
-        </div>
-      )}
-      {status && (
-        <div className="rounded-xl border border-emerald-500/40 bg-emerald-500/10 px-4 py-3 text-sm text-emerald-600 dark:text-emerald-400">
-          {status}
-        </div>
-      )}
-
-      {/* MERGE */}
-      {mode === "merge" && (
-        <div className="rounded-2xl border border-[var(--border)] bg-[var(--bg-secondary)] p-6 space-y-5">
-          <div>
-            <label className="mb-2 block text-sm font-semibold">
-              Select PDF files to merge (processed locally in memory)
-            </label>
-            <input
-              type="file"
-              accept="application/pdf,.pdf"
-              multiple
-              onChange={(e) => void handleMergeUpload(e.target.files)}
-              className="block w-full cursor-pointer rounded-lg border border-dashed border-[var(--border)] bg-[var(--bg-primary)] p-4 text-sm text-[var(--text-secondary)] file:mr-4 file:rounded-md file:border-0 file:bg-[var(--accent)] file:px-3 file:py-1.5 file:text-xs file:font-semibold file:text-white dark:file:text-[#0b0f17]"
-            />
-          </div>
-
-          {mergeFiles.length > 0 && (
-            <div className="space-y-2">
-              {mergeFiles.map((f, idx) => (
-                <div
-                  key={f.id}
-                  className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[var(--border)] bg-[var(--bg-primary)] px-4 py-2.5 text-sm"
+          {pages.length > 0 && (
+            <>
+              <div className="mx-1 h-4 w-px bg-[var(--t-border)]" />
+              <div className="inline-flex items-center gap-1">
+                <button
+                  type="button"
+                  onClick={selectAll}
+                  className="rounded border border-[var(--t-border)] bg-[var(--t-surface-2)] px-2 py-0.5 text-[11px] hover:border-[var(--t-accent)]"
                 >
-                  <div>
-                    <span className="mr-2 font-mono text-xs text-[var(--accent)]">#{idx + 1}</span>
-                    <span className="font-medium">{f.name}</span>
-                    <span className="ml-2 font-mono text-xs text-[var(--text-secondary)]">
-                      ({f.pageCount} pages · {(f.size / 1024).toFixed(0)} KB)
-                    </span>
-                  </div>
-                  <div className="flex items-center gap-1.5">
-                    <button
-                      type="button"
-                      onClick={() => moveMergeFile(idx, -1)}
-                      disabled={idx === 0}
-                      className="rounded border border-[var(--border)] px-2 py-1 text-xs disabled:opacity-30"
-                    >
-                      ↑
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => moveMergeFile(idx, 1)}
-                      disabled={idx === mergeFiles.length - 1}
-                      className="rounded border border-[var(--border)] px-2 py-1 text-xs disabled:opacity-30"
-                    >
-                      ↓
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setMergeFiles((p) => p.filter((x) => x.id !== f.id))}
-                      className="rounded border border-red-500/30 px-2 py-1 text-xs text-red-500"
-                    >
-                      Remove
-                    </button>
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
+                  All
+                </button>
+                <button
+                  type="button"
+                  onClick={selectOdd}
+                  className="rounded border border-[var(--t-border)] bg-[var(--t-surface-2)] px-2 py-0.5 text-[11px] hover:border-[var(--t-accent)]"
+                >
+                  Odd
+                </button>
+                <button
+                  type="button"
+                  onClick={selectEven}
+                  className="rounded border border-[var(--t-border)] bg-[var(--t-surface-2)] px-2 py-0.5 text-[11px] hover:border-[var(--t-accent)]"
+                >
+                  Even
+                </button>
+                <button
+                  type="button"
+                  onClick={invertSelection}
+                  className="rounded border border-[var(--t-border)] bg-[var(--t-surface-2)] px-2 py-0.5 text-[11px] hover:border-[var(--t-accent)]"
+                >
+                  Invert
+                </button>
+                {selectedIds.size > 0 && (
+                  <button
+                    type="button"
+                    onClick={clearSelection}
+                    className="rounded border border-[var(--t-border)] px-2 py-0.5 text-[11px] text-[var(--t-text-muted)] hover:text-[var(--t-text)]"
+                  >
+                    Clear
+                  </button>
+                )}
+              </div>
 
-          <div className="flex flex-wrap gap-3">
-            <button
-              type="button"
-              disabled={busy || mergeFiles.length < 2}
-              onClick={() => void runMerge()}
-              className="rounded-lg bg-[var(--accent)] px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[var(--accent-hover)] disabled:opacity-40 dark:text-[#0b0f17]"
-            >
-              {busy ? "Merging..." : "Merge & Download PDF"}
-            </button>
-            {mergeFiles.length > 0 && (
+              <div className="hidden items-center rounded border border-[var(--t-border)] bg-[var(--t-surface-2)] p-0.5 sm:inline-flex">
+                {(["sm", "md", "lg"] as const).map((sz) => (
+                  <button
+                    key={sz}
+                    type="button"
+                    onClick={() => setThumbSize(sz)}
+                    className={`rounded px-1.5 py-0.5 font-mono text-[10px] uppercase ${
+                      thumbSize === sz
+                        ? "bg-[var(--t-surface)] text-[var(--t-text)] shadow-xs"
+                        : "text-[var(--t-text-muted)]"
+                    }`}
+                  >
+                    {sz}
+                  </button>
+                ))}
+              </div>
+            </>
+          )}
+        </div>
+
+        {pages.length > 0 && (
+          <div className="flex flex-wrap items-center gap-1.5">
+            {history.length > 0 && (
               <button
                 type="button"
-                onClick={() => setMergeFiles([])}
-                className="rounded-lg border border-[var(--border)] px-4 py-2.5 text-sm text-[var(--text-secondary)]"
+                onClick={undo}
+                title="Undo last action (Ctrl+Z)"
+                className="rounded-md border border-[var(--t-border)] bg-[var(--t-surface-2)] px-2 py-1 font-mono text-[11px] hover:border-[var(--t-accent)]"
               >
-                Clear All
+                ↶ Undo
               </button>
             )}
-          </div>
-        </div>
-      )}
 
-      {/* SPLIT */}
-      {mode === "split" && (
-        <div className="rounded-2xl border border-[var(--border)] bg-[var(--bg-secondary)] p-6 space-y-5">
-          <div>
-            <label className="mb-2 block text-sm font-semibold">Select a PDF to extract pages</label>
-            <input
-              type="file"
-              accept="application/pdf,.pdf"
-              onChange={(e) => void handleSingleUpload(e.target.files, setSplitFile)}
-              className="block w-full cursor-pointer rounded-lg border border-dashed border-[var(--border)] bg-[var(--bg-primary)] p-4 text-sm text-[var(--text-secondary)] file:mr-4 file:rounded-md file:border-0 file:bg-[var(--accent)] file:px-3 file:py-1.5 file:text-xs file:font-semibold file:text-white dark:file:text-[#0b0f17]"
-            />
-          </div>
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => void buildAndAct("preview", false)}
+              className="rounded-md border border-[var(--t-accent)] bg-[var(--t-accent-soft)] px-2.5 py-1 font-mono text-[11px] font-semibold text-[var(--t-accent)] hover:brightness-95 disabled:opacity-50"
+            >
+              Preview Final PDF
+            </button>
 
-          {splitFile && (
-            <div className="space-y-4">
-              <div className="font-mono text-xs text-[var(--text-secondary)]">
-                Loaded: <strong className="text-[var(--text-primary)]">{splitFile.name}</strong> (
-                {splitFile.pageCount} pages)
-              </div>
-              <div>
-                <label className="mb-1.5 block text-sm font-medium">
-                  Pages to extract (e.g. <code>1-3, 5, 8-10</code>)
-                </label>
-                <input
-                  type="text"
-                  value={pageRange}
-                  onChange={(e) => setPageRange(e.target.value)}
-                  className="w-full max-w-md rounded-lg border border-[var(--border)] bg-[var(--bg-primary)] px-3.5 py-2 font-mono text-sm"
-                />
-              </div>
+            {selectedIds.size > 0 && (
               <button
                 type="button"
                 disabled={busy}
-                onClick={() => void runSplit()}
-                className="rounded-lg bg-[var(--accent)] px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[var(--accent-hover)] disabled:opacity-40 dark:text-[#0b0f17]"
+                onClick={() => void buildAndAct("download", true)}
+                className="rounded-md border border-[var(--t-border)] bg-[var(--t-surface-2)] px-2.5 py-1 font-mono text-[11px] font-medium hover:border-[var(--t-accent)] disabled:opacity-50"
               >
-                {busy ? "Extracting..." : "Extract & Download PDF"}
+                Extract ({selectedIds.size})
               </button>
-            </div>
+            )}
+
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => void buildAndAct("download", false)}
+              className="rounded-md bg-emerald-600 px-3 py-1 font-mono text-[11px] font-semibold text-white hover:bg-emerald-500 disabled:opacity-50"
+            >
+              Download PDF
+            </button>
+          </div>
+        )}
+      </div>
+
+      {/* Inline Feedback Banner */}
+      {(error || status || busy) && (
+        <div
+          className={`flex shrink-0 items-center justify-between border-b px-4 py-1.5 font-mono text-[11px] ${
+            error
+              ? "border-red-500/30 bg-red-500/10 text-red-500"
+              : busy
+                ? "border-[var(--t-border)] bg-[var(--t-accent-soft)] text-[var(--t-accent)]"
+                : "border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400"
+          }`}
+        >
+          <span>{error ?? (busy ? busyLabel : status)}</span>
+          {!busy && (
+            <button
+              type="button"
+              onClick={() => {
+                setError(null);
+                setStatus(null);
+              }}
+              className="ml-4 opacity-70 hover:opacity-100"
+            >
+              ✕
+            </button>
           )}
         </div>
       )}
 
-      {/* WATERMARK */}
-      {mode === "watermark" && (
-        <div className="rounded-2xl border border-[var(--border)] bg-[var(--bg-secondary)] p-6 space-y-5">
-          <div>
-            <label className="mb-2 block text-sm font-semibold">Select a PDF to watermark</label>
-            <input
-              type="file"
-              accept="application/pdf,.pdf"
-              onChange={(e) => void handleSingleUpload(e.target.files, setWmFile)}
-              className="block w-full cursor-pointer rounded-lg border border-dashed border-[var(--border)] bg-[var(--bg-primary)] p-4 text-sm text-[var(--text-secondary)] file:mr-4 file:rounded-md file:border-0 file:bg-[var(--accent)] file:px-3 file:py-1.5 file:text-xs file:font-semibold file:text-white dark:file:text-[#0b0f17]"
-            />
+      {/* MAIN WORKSPACE */}
+      {pages.length === 0 ? (
+        <div className="flex flex-1 flex-col items-center justify-center p-8 text-center">
+          <div className="mb-3 flex h-14 w-14 items-center justify-center rounded-2xl border border-[var(--t-border)] bg-[var(--t-surface)] text-red-500 shadow-xs">
+            <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8">
+              <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+              <polyline points="14 2 14 8 20 8" />
+              <path d="M9 15h6M9 11h2" />
+            </svg>
+          </div>
+          <h1 className="text-lg font-bold text-[var(--t-text)]">Adobe-Style PDF Privacy Suite</h1>
+          <p className="mt-1.5 max-w-md text-xs leading-relaxed text-[var(--t-text-muted)]">
+            Drop one or more PDFs here to visually organize pages, drag to reorder, rotate,
+            duplicate, extract, apply live confidential watermarks, and{" "}
+            <strong className="text-[var(--t-text)]">preview the final PDF</strong> before
+            downloading. 100% local in browser memory.
+          </p>
+          <div className="mt-5 flex flex-wrap justify-center gap-2.5">
+            <button
+              type="button"
+              onClick={() => fileInputRef.current?.click()}
+              className="rounded-lg bg-[var(--t-accent)] px-4 py-2 font-mono text-xs font-semibold text-white hover:bg-[var(--t-accent-hover)]"
+            >
+              + Open PDF Files
+            </button>
+            <button
+              type="button"
+              onClick={() => void loadSample()}
+              className="rounded-lg border border-[var(--t-border)] bg-[var(--t-surface)] px-4 py-2 font-mono text-xs font-medium text-[var(--t-text)] hover:border-[var(--t-accent)]"
+            >
+              Load 4-Page Sample PDF
+            </button>
+          </div>
+        </div>
+      ) : (
+        <div className="flex min-h-0 flex-1 overflow-hidden">
+          {/* LEFT / CENTER: VISUAL PAGE THUMBNAIL GRID */}
+          <div className="min-h-0 min-w-0 flex-1 overflow-y-auto p-4 sm:p-5">
+            <div className={`grid gap-4 ${THUMB_GRID_CLS[thumbSize]}`}>
+              {pages.map((page, idx) => {
+                const isSelected = selectedIds.has(page.id);
+                const isFocused = focusedPage?.id === page.id;
+                const isDropTarget = dragTargetIdx === idx && dragPageIdx !== idx;
+
+                return (
+                  <div
+                    key={page.id}
+                    draggable
+                    onDragStart={() => setDragPageIdx(idx)}
+                    onDragOver={(e) => {
+                      e.preventDefault();
+                      setDragTargetIdx(idx);
+                    }}
+                    onDragLeave={() => setDragTargetIdx(null)}
+                    onDrop={(e) => {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      if (dragPageIdx !== null) movePage(dragPageIdx, idx);
+                      setDragPageIdx(null);
+                      setDragTargetIdx(null);
+                    }}
+                    onDragEnd={() => {
+                      setDragPageIdx(null);
+                      setDragTargetIdx(null);
+                    }}
+                    onClick={() => toggleSelect(page.id)}
+                    className={`group relative flex cursor-pointer flex-col rounded-xl border bg-[var(--t-surface)] p-2 transition-all ${
+                      isDropTarget
+                        ? "border-2 border-dashed border-[var(--t-accent)]"
+                        : isSelected
+                          ? "border-[var(--t-accent)] ring-2 ring-[var(--t-accent)]/30"
+                          : isFocused
+                            ? "border-[var(--t-accent)]/60"
+                            : "border-[var(--t-border)] hover:border-[var(--t-text-faint)]"
+                    }`}
+                  >
+                    {/* Top overlay: selection checkbox + page badge */}
+                    <div className="mb-1.5 flex items-center justify-between text-[10px]">
+                      <span
+                        className={`inline-flex h-4 w-4 items-center justify-center rounded border font-bold ${
+                          isSelected
+                            ? "border-[var(--t-accent)] bg-[var(--t-accent)] text-white"
+                            : "border-[var(--t-border)] bg-[var(--t-surface-2)] text-transparent group-hover:border-[var(--t-accent)]"
+                        }`}
+                      >
+                        ✓
+                      </span>
+                      <span className="truncate font-mono text-[var(--t-text-faint)]">
+                        {page.rotation > 0 ? `${page.rotation}° · ` : ""}P{idx + 1}
+                      </span>
+                    </div>
+
+                    {/* Thumbnail canvas image + live watermark overlay */}
+                    <div className="relative flex aspect-[1/1.414] w-full items-center justify-center overflow-hidden rounded-lg border border-[var(--t-border-subtle)] bg-white">
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img
+                        src={page.thumbUrl}
+                        alt={`Page ${idx + 1} of ${page.sourceName}`}
+                        style={{
+                          transform:
+                            page.rotation % 180 !== 0
+                              ? `rotate(${page.rotation}deg) scale(0.7)`
+                              : `rotate(${page.rotation}deg)`,
+                        }}
+                        className="max-h-full max-w-full object-contain transition-transform duration-150"
+                      />
+                      {renderWatermarkOverlay(0.28)}
+                    </div>
+
+                    {/* Source name + Quick Per-Page Actions */}
+                    <div
+                      onClick={(e) => e.stopPropagation()}
+                      className="mt-2 flex items-center justify-between gap-1"
+                    >
+                      <div className="flex items-center gap-0.5">
+                        <button
+                          type="button"
+                          onClick={() => movePage(idx, idx - 1)}
+                          disabled={idx === 0}
+                          title="Move left"
+                          className="rounded px-1 py-0.5 text-[11px] text-[var(--t-text-muted)] hover:bg-[var(--t-surface-2)] disabled:opacity-25"
+                        >
+                          ←
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => movePage(idx, idx + 1)}
+                          disabled={idx === pages.length - 1}
+                          title="Move right"
+                          className="rounded px-1 py-0.5 text-[11px] text-[var(--t-text-muted)] hover:bg-[var(--t-surface-2)] disabled:opacity-25"
+                        >
+                          →
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => rotatePage(page.id, 90)}
+                          title="Rotate 90° clockwise"
+                          className="rounded px-1 py-0.5 text-[11px] text-[var(--t-text-muted)] hover:bg-[var(--t-surface-2)]"
+                        >
+                          ↻
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => duplicatePage(idx)}
+                          title="Duplicate page"
+                          className="rounded px-1 py-0.5 text-[11px] text-[var(--t-text-muted)] hover:bg-[var(--t-surface-2)]"
+                        >
+                          +
+                        </button>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => deletePage(page.id)}
+                        title="Delete page"
+                        className="rounded px-1 py-0.5 text-[11px] text-red-500 hover:bg-red-500/10"
+                      >
+                        ✕
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
           </div>
 
-          <div className="grid gap-4 sm:grid-cols-3">
-            <div className="sm:col-span-2">
-              <label className="mb-1.5 block text-sm font-medium">Watermark Text</label>
-              <input
-                type="text"
-                value={wmText}
-                onChange={(e) => setWmText(e.target.value)}
-                className="w-full rounded-lg border border-[var(--border)] bg-[var(--bg-primary)] px-3.5 py-2 font-mono text-sm"
-              />
+          {/* RIGHT INSPECTOR SIDEBAR: LIVE PREVIEW + CONTROLS */}
+          <aside className="hidden w-[310px] shrink-0 flex-col border-l border-[var(--t-border)] bg-[var(--t-surface)] md:flex">
+            {/* Live Page Preview */}
+            <div className="border-b border-[var(--t-border)] p-3">
+              <div className="mb-2 flex items-center justify-between font-mono text-[10px] text-[var(--t-text-faint)]">
+                <span>LIVE PREVIEW {focusedPage ? `· P${focusedPageNumber}` : ""}</span>
+                {focusedPage && (
+                  <span className="max-w-[160px] truncate">{focusedPage.sourceName}</span>
+                )}
+              </div>
+              {focusedPage && (
+                <div className="relative mx-auto flex h-[230px] w-full items-center justify-center overflow-hidden rounded-lg border border-[var(--t-border)] bg-white p-1.5">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src={focusedPage.thumbUrl}
+                    alt={`Live preview of page ${focusedPageNumber}`}
+                    style={{
+                      transform:
+                        focusedPage.rotation % 180 !== 0
+                          ? `rotate(${focusedPage.rotation}deg) scale(0.7)`
+                          : `rotate(${focusedPage.rotation}deg)`,
+                    }}
+                    className="max-h-full max-w-full object-contain transition-transform duration-150"
+                  />
+                  {renderWatermarkOverlay(0.45)}
+                </div>
+              )}
             </div>
-            <div>
-              <label className="mb-1.5 block text-sm font-medium">Color &amp; Opacity</label>
-              <div className="flex gap-2">
-                <select
-                  value={wmColor}
-                  onChange={(e) => setWmColor(e.target.value as "red" | "slate" | "blue")}
-                  className="rounded-lg border border-[var(--border)] bg-[var(--bg-primary)] px-3 py-2 text-sm"
+
+            {/* Inspector Tabs */}
+            <div className="flex border-b border-[var(--t-border)] bg-[var(--t-surface-2)] text-xs">
+              {(["organize", "watermark"] as const).map((t) => (
+                <button
+                  key={t}
+                  type="button"
+                  onClick={() => setInspectorTab(t)}
+                  className={`flex-1 py-2 font-mono text-[11px] font-semibold capitalize ${
+                    inspectorTab === t
+                      ? "border-b-2 border-[var(--t-accent)] bg-[var(--t-surface)] text-[var(--t-accent)]"
+                      : "text-[var(--t-text-muted)] hover:text-[var(--t-text)]"
+                  }`}
                 >
-                  <option value="red">Red</option>
-                  <option value="slate">Slate</option>
-                  <option value="blue">Blue</option>
-                </select>
-                <input
-                  type="number"
-                  min={0.08}
-                  max={0.6}
-                  step={0.05}
-                  value={wmOpacity}
-                  onChange={(e) => setWmOpacity(Number(e.target.value))}
-                  className="w-20 rounded-lg border border-[var(--border)] bg-[var(--bg-primary)] px-2.5 py-2 font-mono text-sm"
-                />
+                  {t}
+                </button>
+              ))}
+            </div>
+
+            {/* Inspector Content */}
+            <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-3.5 text-xs">
+              {inspectorTab === "organize" ? (
+                <>
+                  <div>
+                    <label className="mb-1.5 block font-mono text-[10px] font-semibold uppercase text-[var(--t-text-faint)]">
+                      Select by Page Range
+                    </label>
+                    <div className="flex gap-1.5">
+                      <input
+                        type="text"
+                        value={rangeInput}
+                        onChange={(e) => setRangeInput(e.target.value)}
+                        placeholder={`e.g. 1-2, ${Math.min(4, pages.length)}`}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter") applyRangeSelect();
+                        }}
+                        className="min-w-0 flex-1 rounded-md border border-[var(--t-border)] bg-[var(--t-surface-2)] px-2.5 py-1.5 font-mono text-xs"
+                      />
+                      <button
+                        type="button"
+                        onClick={applyRangeSelect}
+                        className="rounded-md border border-[var(--t-border)] bg-[var(--t-surface-2)] px-2.5 py-1.5 font-mono text-[11px] hover:border-[var(--t-accent)]"
+                      >
+                        Select
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <div className="font-mono text-[10px] font-semibold uppercase text-[var(--t-text-faint)]">
+                      Selected Actions ({selectedIds.size})
+                    </div>
+                    <div className="grid grid-cols-2 gap-1.5">
+                      <button
+                        type="button"
+                        disabled={selectedIds.size === 0}
+                        onClick={() => rotateSelected(-90)}
+                        className="rounded-md border border-[var(--t-border)] bg-[var(--t-surface-2)] px-2.5 py-1.5 text-[11px] hover:border-[var(--t-accent)] disabled:opacity-40"
+                      >
+                        ↺ Rotate -90°
+                      </button>
+                      <button
+                        type="button"
+                        disabled={selectedIds.size === 0}
+                        onClick={() => rotateSelected(90)}
+                        className="rounded-md border border-[var(--t-border)] bg-[var(--t-surface-2)] px-2.5 py-1.5 text-[11px] hover:border-[var(--t-accent)] disabled:opacity-40"
+                      >
+                        ↻ Rotate +90°
+                      </button>
+                      <button
+                        type="button"
+                        disabled={selectedIds.size === 0}
+                        onClick={() => void buildAndAct("preview", true)}
+                        className="rounded-md border border-[var(--t-border)] bg-[var(--t-surface-2)] px-2.5 py-1.5 text-[11px] hover:border-[var(--t-accent)] disabled:opacity-40"
+                      >
+                        Preview Selected
+                      </button>
+                      <button
+                        type="button"
+                        disabled={selectedIds.size === 0}
+                        onClick={deleteSelected}
+                        className="rounded-md border border-red-500/30 bg-red-500/10 px-2.5 py-1.5 text-[11px] text-red-500 hover:bg-red-500/20 disabled:opacity-40"
+                      >
+                        Delete Selected
+                      </button>
+                    </div>
+                  </div>
+                </>
+              ) : (
+                <div className="space-y-3.5">
+                  <label className="flex cursor-pointer items-center justify-between rounded-lg border border-[var(--t-border)] bg-[var(--t-surface-2)] px-3 py-2">
+                    <span className="font-semibold">Enable Watermark</span>
+                    <input
+                      type="checkbox"
+                      checked={watermark.enabled}
+                      onChange={(e) =>
+                        setWatermark((w) => ({ ...w, enabled: e.target.checked }))
+                      }
+                    />
+                  </label>
+
+                  <div>
+                    <label className="mb-1 block font-mono text-[10px] uppercase text-[var(--t-text-faint)]">
+                      Text
+                    </label>
+                    <input
+                      type="text"
+                      value={watermark.text}
+                      onChange={(e) =>
+                        setWatermark((w) => ({ ...w, text: e.target.value, enabled: true }))
+                      }
+                      className="w-full rounded-md border border-[var(--t-border)] bg-[var(--t-surface-2)] px-2.5 py-1.5 font-mono text-xs"
+                    />
+                    <div className="mt-1.5 flex flex-wrap gap-1">
+                      {WM_PRESETS.map((preset) => (
+                        <button
+                          key={preset}
+                          type="button"
+                          onClick={() =>
+                            setWatermark((w) => ({ ...w, text: preset, enabled: true }))
+                          }
+                          className="rounded border border-[var(--t-border)] bg-[var(--t-surface-2)] px-1.5 py-0.5 font-mono text-[9px] text-[var(--t-text-muted)] hover:border-[var(--t-accent)]"
+                        >
+                          {preset}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="mb-1 block font-mono text-[10px] uppercase text-[var(--t-text-faint)]">
+                      Color
+                    </label>
+                    <div className="flex gap-2">
+                      {(["red", "slate", "blue", "black"] as const).map((c) => (
+                        <button
+                          key={c}
+                          type="button"
+                          onClick={() => setWatermark((w) => ({ ...w, color: c, enabled: true }))}
+                          style={{ backgroundColor: WATERMARK_CSS_COLORS[c] }}
+                          aria-label={`Watermark color ${c}`}
+                          className={`h-6 w-6 rounded-full border-2 ${
+                            watermark.color === c ? "border-[var(--t-accent)] scale-110" : "border-white/70"
+                          }`}
+                        />
+                      ))}
+                    </div>
+                  </div>
+
+                  <div>
+                    <div className="mb-1 flex justify-between font-mono text-[10px] text-[var(--t-text-faint)]">
+                      <span>OPACITY</span>
+                      <span>{Math.round(watermark.opacity * 100)}%</span>
+                    </div>
+                    <input
+                      type="range"
+                      min={0.08}
+                      max={0.6}
+                      step={0.02}
+                      value={watermark.opacity}
+                      onChange={(e) =>
+                        setWatermark((w) => ({ ...w, opacity: Number(e.target.value), enabled: true }))
+                      }
+                      className="w-full"
+                    />
+                  </div>
+
+                  <div>
+                    <div className="mb-1 flex justify-between font-mono text-[10px] text-[var(--t-text-faint)]">
+                      <span>FONT SIZE</span>
+                      <span>{watermark.fontSize}px</span>
+                    </div>
+                    <input
+                      type="range"
+                      min={16}
+                      max={64}
+                      step={2}
+                      value={watermark.fontSize}
+                      onChange={(e) =>
+                        setWatermark((w) => ({ ...w, fontSize: Number(e.target.value), enabled: true }))
+                      }
+                      className="w-full"
+                    />
+                  </div>
+
+                  <div>
+                    <div className="mb-1 flex justify-between font-mono text-[10px] text-[var(--t-text-faint)]">
+                      <span>ANGLE</span>
+                      <span>{watermark.angle}°</span>
+                    </div>
+                    <input
+                      type="range"
+                      min={-45}
+                      max={45}
+                      step={5}
+                      value={watermark.angle}
+                      onChange={(e) =>
+                        setWatermark((w) => ({ ...w, angle: Number(e.target.value), enabled: true }))
+                      }
+                      className="w-full"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="mb-1 block font-mono text-[10px] uppercase text-[var(--t-text-faint)]">
+                      Position
+                    </label>
+                    <div className="grid grid-cols-3 gap-1">
+                      {(["top", "center", "bottom"] as const).map((pos) => (
+                        <button
+                          key={pos}
+                          type="button"
+                          onClick={() =>
+                            setWatermark((w) => ({ ...w, position: pos, enabled: true }))
+                          }
+                          className={`rounded border py-1 font-mono text-[10px] capitalize ${
+                            watermark.position === pos
+                              ? "border-[var(--t-accent)] bg-[var(--t-accent-soft)] text-[var(--t-accent)]"
+                              : "border-[var(--t-border)] bg-[var(--t-surface-2)] text-[var(--t-text-muted)]"
+                          }`}
+                        >
+                          {pos}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+              )}
+            </div>
+          </aside>
+        </div>
+      )}
+
+      {/* REAL PREVIEW-BEFORE-DOWNLOAD MODAL */}
+      {previewModal && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-xs"
+        >
+          <div className="flex h-[90vh] w-full max-w-5xl flex-col overflow-hidden rounded-2xl border border-[var(--t-border)] bg-[var(--t-surface)] shadow-2xl">
+            <div className="flex shrink-0 items-center justify-between border-b border-[var(--t-border)] bg-[var(--t-surface-2)] px-4 py-2.5 text-xs">
+              <div className="font-mono">
+                <span className="font-bold text-[var(--t-text)]">Preview Before Download</span>
+                <span className="ml-2 text-[var(--t-text-muted)]">
+                  {previewModal.filename} · {previewModal.pageCount} page(s) ·{" "}
+                  {(previewModal.bytes.length / 1024).toFixed(0)} KB
+                </span>
+              </div>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => triggerPdfDownload(previewModal.bytes, previewModal.filename)}
+                  className="rounded-md bg-emerald-600 px-3 py-1.5 font-mono text-xs font-semibold text-white hover:bg-emerald-500"
+                >
+                  Download Now
+                </button>
+                <button
+                  type="button"
+                  onClick={closePreview}
+                  className="rounded-md border border-[var(--t-border)] bg-[var(--t-surface)] px-2.5 py-1.5 font-mono text-xs hover:border-[var(--t-accent)]"
+                >
+                  Close (Esc)
+                </button>
+              </div>
+            </div>
+            <div className="min-h-0 flex-1 overflow-y-auto bg-[var(--t-bg)] p-6">
+              <div className="mx-auto flex max-w-2xl flex-col items-center gap-6">
+                {previewModal.pageImages.map((src, i) => (
+                  <div key={i} className="w-full">
+                    <div className="mb-1.5 text-center font-mono text-[10px] text-[var(--t-text-faint)]">
+                      FINAL OUTPUT · PAGE {i + 1} OF {previewModal.pageCount}
+                    </div>
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src={src}
+                      alt={`Final PDF preview page ${i + 1}`}
+                      className="mx-auto w-full rounded-lg border border-[var(--t-border)] bg-white shadow-lg"
+                    />
+                  </div>
+                ))}
               </div>
             </div>
           </div>
-
-          <button
-            type="button"
-            disabled={busy || !wmFile}
-            onClick={() => void runWatermark()}
-            className="rounded-lg bg-[var(--accent)] px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[var(--accent-hover)] disabled:opacity-40 dark:text-[#0b0f17]"
-          >
-            {busy ? "Applying..." : "Watermark & Download PDF"}
-          </button>
         </div>
       )}
+
+      {/* STATUS BAR */}
+      <footer className="flex h-6 shrink-0 items-center justify-between border-t border-[var(--t-border)] bg-[var(--t-surface-2)] px-3 font-mono text-[10px] text-[var(--t-text-muted)]">
+        <div className="flex items-center gap-3">
+          <span>{pages.length} page(s)</span>
+          <span>·</span>
+          <span>{selectedIds.size} selected</span>
+          <span>·</span>
+          <span>{sources.size} source file(s)</span>
+          {watermark.enabled && (
+            <>
+              <span>·</span>
+              <span className="text-[var(--t-accent)]">Watermark ON</span>
+            </>
+          )}
+        </div>
+        <div className="hidden sm:block">
+          Drag thumbnails to reorder · Ctrl+Z undo · 100% local in browser RAM
+        </div>
+      </footer>
     </div>
   );
 }
