@@ -4,21 +4,28 @@ import { useMemo, useState } from "react";
 import {
   ARINC429_LABELS,
   ARINC429_PRESETS,
+  ARINC_ICD_AI_PROMPT,
   SAMPLE_BATCH_WORDS,
   SSM_MEANINGS,
   decodeArinc429,
   decodeBnrSigned,
   encodeArinc429,
   encodeBnrData19,
+  exportArincIcdCsv,
   fixOddParity,
+  formatDiscBitsInput,
   formatHexWord,
+  parseArincIcdCsv,
   parseBatchWords,
+  parseDiscBitsInput,
   parseHexWord,
   type ArincDataFormat,
+  type ArincLabelInfo,
 } from "@/lib/arinc429";
 import { triggerDownload } from "@/lib/diffReport";
 
 type ArincSubTab = "single" | "batch" | "labels";
+const CUSTOM_ICD_STORAGE_KEY = "yensea.bitscope.arinc429.icd.v1";
 
 export function Arinc429Studio({
   onSendToBitfields,
@@ -39,14 +46,62 @@ export function Arinc429Studio({
   const [batchText, setBatchText] = useState<string>(SAMPLE_BATCH_WORDS);
   const [copiedBatch, setCopiedBatch] = useState(false);
 
-  // Label dictionary state
+  // Label dictionary & custom ICD state
   const [labelQuery, setLabelQuery] = useState("");
+  const [customLabels, setCustomLabels] = useState<ArincLabelInfo[]>(() => {
+    if (typeof window !== "undefined") {
+      try {
+        const raw = window.localStorage.getItem(CUSTOM_ICD_STORAGE_KEY);
+        if (raw) return JSON.parse(raw) as ArincLabelInfo[];
+      } catch {
+        // ignore bad localStorage
+      }
+    }
+    return [];
+  });
+  const [icdToast, setIcdToast] = useState<string | null>(null);
+  const [showAddForm, setShowAddForm] = useState(false);
+  const [draftOctal, setDraftOctal] = useState("272");
+  const [draftName, setDraftName] = useState("");
+  const [draftSystem, setDraftSystem] = useState("Custom");
+  const [draftFormat, setDraftFormat] = useState<ArincDataFormat>("BNR");
+  const [draftSigBits, setDraftSigBits] = useState("15");
+  const [draftRes, setDraftRes] = useState("0.01");
+  const [draftUnit, setDraftUnit] = useState("");
+  const [draftDiscBits, setDraftDiscBits] = useState("");
+
+  const flashIcd = (msg: string) => {
+    setIcdToast(msg);
+    setTimeout(() => setIcdToast((cur) => (cur === msg ? null : cur)), 1800);
+  };
+
+  const saveCustomLabels = (next: ArincLabelInfo[]) => {
+    setCustomLabels(next);
+    if (typeof window !== "undefined") {
+      window.localStorage.setItem(CUSTOM_ICD_STORAGE_KEY, JSON.stringify(next));
+    }
+  };
+
+  const customLabelMap = useMemo(() => {
+    const map = new Map<string, ArincLabelInfo>();
+    for (const l of customLabels) map.set(l.octal.padStart(3, "0"), { ...l, isCustom: true });
+    return map;
+  }, [customLabels]);
+
+  const mergedLabels = useMemo(() => {
+    const map = new Map<string, ArincLabelInfo>();
+    for (const l of ARINC429_LABELS) map.set(l.octal, l);
+    for (const l of customLabels) map.set(l.octal.padStart(3, "0"), { ...l, isCustom: true });
+    return Array.from(map.values()).sort((a, b) => a.octal.localeCompare(b.octal));
+  }, [customLabels]);
 
   const parsedWord = useMemo(() => parseHexWord(hexInput), [hexInput]);
-  const decoded = useMemo(
-    () => (parsedWord !== null ? decodeArinc429(parsedWord) : null),
-    [parsedWord]
-  );
+  const decoded = useMemo(() => {
+    if (parsedWord === null) return null;
+    const base = decodeArinc429(parsedWord);
+    const overridden = customLabelMap.get(base.arincLabelOctal);
+    return overridden ? { ...base, labelInfo: overridden } : base;
+  }, [parsedWord, customLabelMap]);
 
   const resNum = useMemo(() => {
     const n = Number(resolution);
@@ -58,19 +113,77 @@ export function Arinc429Studio({
     return decodeBnrSigned(decoded.data19, sigBits, resNum);
   }, [decoded, sigBits, resNum]);
 
-  const batchRows = useMemo(() => parseBatchWords(batchText), [batchText]);
+  const batchRows = useMemo(
+    () =>
+      parseBatchWords(batchText).map((r) => {
+        const overridden = customLabelMap.get(r.arincLabelOctal);
+        return overridden ? { ...r, labelInfo: overridden } : r;
+      }),
+    [batchText, customLabelMap]
+  );
 
   const filteredLabels = useMemo(() => {
     const q = labelQuery.trim().toLowerCase();
-    if (!q) return ARINC429_LABELS;
-    return ARINC429_LABELS.filter(
+    if (!q) return mergedLabels;
+    return mergedLabels.filter(
       (l) =>
         l.octal.includes(q) ||
         l.name.toLowerCase().includes(q) ||
         l.system.toLowerCase().includes(q) ||
         l.format.toLowerCase().includes(q)
     );
-  }, [labelQuery]);
+  }, [labelQuery, mergedLabels]);
+
+  const handleImportIcd = async (file: File | undefined) => {
+    if (!file) return;
+    try {
+      const text = await file.text();
+      let imported: ArincLabelInfo[] = [];
+      if (file.name.toLowerCase().endsWith(".csv")) {
+        imported = parseArincIcdCsv(text);
+      } else {
+        const parsed = JSON.parse(text) as ArincLabelInfo[];
+        if (!Array.isArray(parsed)) throw new Error("JSON must be an array of label definitions.");
+        imported = parsed
+          .filter((l) => l && typeof l.octal === "string" && /^[0-7]{1,3}$/.test(l.octal.trim()))
+          .map((l) => ({ ...l, octal: l.octal.trim().padStart(3, "0"), isCustom: true }));
+      }
+      if (imported.length === 0) {
+        flashIcd("No valid labels found");
+        return;
+      }
+      const nextMap = new Map<string, ArincLabelInfo>();
+      for (const l of customLabels) nextMap.set(l.octal.padStart(3, "0"), l);
+      for (const l of imported) nextMap.set(l.octal, l);
+      saveCustomLabels(Array.from(nextMap.values()));
+      flashIcd(`Imported ${imported.length} label(s)`);
+    } catch {
+      flashIcd("Invalid ICD file");
+    }
+  };
+
+  const handleSaveDraftLabel = () => {
+    const oct = draftOctal.trim().padStart(3, "0");
+    if (!/^[0-7]{3}$/.test(oct)) {
+      flashIcd("Octal must be 000–377");
+      return;
+    }
+    const entry: ArincLabelInfo = {
+      octal: oct,
+      name: draftName.trim() || `Label ${oct}`,
+      system: draftSystem.trim() || "Custom",
+      format: draftFormat,
+      sigBits: draftFormat === "BNR" ? Math.max(1, Math.min(19, Number(draftSigBits) || 15)) : undefined,
+      resolution: draftFormat === "BNR" ? Number(draftRes) || 1 : undefined,
+      unit: draftUnit.trim() || undefined,
+      discBits: draftFormat === "DISC" ? parseDiscBitsInput(draftDiscBits) : undefined,
+      isCustom: true,
+    };
+    const next = [...customLabels.filter((l) => l.octal.padStart(3, "0") !== oct), entry];
+    saveCustomLabels(next);
+    setShowAddForm(false);
+    flashIcd(`Saved label ${oct}`);
+  };
 
   const applyWord = (w: number, syncFormat = false) => {
     const next = w >>> 0;
@@ -236,7 +349,7 @@ export function Arinc429Studio({
             [
               { id: "single", label: "Single Word & Encoder" },
               { id: "batch", label: `Batch Decoder (${batchRows.length})` },
-              { id: "labels", label: `Label Dictionary (${ARINC429_LABELS.length})` },
+              { id: "labels", label: `Label Dictionary (${mergedLabels.length})` },
             ] as const
           ).map((t) => (
             <button
@@ -579,15 +692,17 @@ export function Arinc429Studio({
                         <div className="mb-1.5 text-[10px] text-[var(--t-text-muted)]">
                           Active Discrete Bits (29 → 11)
                         </div>
-                        <div className="flex flex-wrap gap-1">
+                        <div className="flex flex-wrap gap-1.5">
                           {Array.from({ length: 19 }, (_, idx) => {
                             const bitPos = 29 - idx;
                             const isOn = ((decoded.data19 >>> (18 - idx)) & 1) === 1;
+                            const bitName = decoded.labelInfo?.discBits?.[String(bitPos)];
                             return (
                               <button
                                 key={bitPos}
                                 type="button"
                                 onClick={() => toggleBit(bitPos)}
+                                title={bitName ? `Bit ${bitPos}: ${bitName}` : `Toggle Bit ${bitPos}`}
                                 className={`rounded border px-1.5 py-0.5 text-[10px] font-semibold ${
                                   isOn
                                     ? "border-[var(--t-accent)] bg-[var(--t-accent-soft)] text-[var(--t-accent)]"
@@ -595,6 +710,7 @@ export function Arinc429Studio({
                                 }`}
                               >
                                 b{bitPos}:{isOn ? "1" : "0"}
+                                {bitName ? ` · ${bitName}` : ""}
                               </button>
                             );
                           })}
@@ -831,21 +947,195 @@ export function Arinc429Studio({
         </div>
       )}
 
-      {/* LABEL DICTIONARY */}
+      {/* LABEL DICTIONARY & CUSTOM ICD */}
       {subTab === "labels" && (
         <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-hidden p-4">
-          <div className="flex shrink-0 items-center justify-between gap-2">
+          <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 font-mono text-[11px]">
             <input
               type="text"
               value={labelQuery}
               onChange={(e) => setLabelQuery(e.target.value)}
               placeholder="Search octal (e.g. 203), name (Mach, Heading), or system (ADIRU)…"
-              className="h-8 w-full max-w-md rounded border border-[var(--t-border)] bg-[var(--t-surface)] px-3 font-mono text-xs text-[var(--t-text)] focus:border-[var(--t-accent)] focus:outline-none"
+              className="h-8 w-full max-w-sm rounded border border-[var(--t-border)] bg-[var(--t-surface)] px-3 text-xs text-[var(--t-text)] focus:border-[var(--t-accent)] focus:outline-none"
             />
-            <span className="font-mono text-[11px] text-[var(--t-text-muted)]">
-              {filteredLabels.length} / {ARINC429_LABELS.length} labels
-            </span>
+            <div className="flex flex-wrap items-center gap-1.5">
+              {icdToast && (
+                <span className="rounded bg-[var(--diff-add-bg)] px-2 py-0.5 text-[10px] font-semibold text-[var(--diff-add-text)]">
+                  {icdToast}
+                </span>
+              )}
+              <button
+                type="button"
+                onClick={() => setShowAddForm((v) => !v)}
+                className="h-7 rounded bg-[var(--t-accent)] px-2.5 text-[10px] font-semibold text-white hover:bg-[var(--t-accent-hover)]"
+              >
+                {showAddForm ? "Close Form" : "+ Add Label"}
+              </button>
+              <label className="cursor-pointer rounded border border-[var(--t-border)] bg-[var(--t-surface)] px-2 py-1 text-[10px] hover:border-[var(--t-accent)]">
+                Import ICD (.json/.csv)
+                <input
+                  type="file"
+                  accept=".json,.csv"
+                  className="hidden"
+                  onChange={(e) => void handleImportIcd(e.target.files?.[0])}
+                />
+              </label>
+              <button
+                type="button"
+                onClick={() =>
+                  triggerDownload(
+                    new Blob([JSON.stringify(mergedLabels, null, 2)], {
+                      type: "application/json;charset=utf-8",
+                    }),
+                    "arinc429-icd.json"
+                  )
+                }
+                className="h-7 rounded border border-[var(--t-border)] bg-[var(--t-surface)] px-2 text-[10px] hover:border-[var(--t-accent)]"
+              >
+                Export .json
+              </button>
+              <button
+                type="button"
+                onClick={() =>
+                  triggerDownload(
+                    new Blob([exportArincIcdCsv(mergedLabels)], {
+                      type: "text/csv;charset=utf-8",
+                    }),
+                    "arinc429-icd.csv"
+                  )
+                }
+                className="h-7 rounded border border-[var(--t-border)] bg-[var(--t-surface)] px-2 text-[10px] hover:border-[var(--t-accent)]"
+              >
+                Export .csv
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  if (typeof navigator !== "undefined" && navigator.clipboard) {
+                    void navigator.clipboard.writeText(ARINC_ICD_AI_PROMPT);
+                    flashIcd("Copied AI prompt");
+                  }
+                }}
+                className="h-7 rounded border border-[var(--t-accent)] bg-[var(--t-accent-soft)] px-2 text-[10px] font-semibold text-[var(--t-accent)] hover:bg-[var(--t-accent)] hover:text-white"
+              >
+                Copy AI Prompt
+              </button>
+              {customLabels.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    saveCustomLabels([]);
+                    flashIcd("Cleared custom ICD");
+                  }}
+                  className="h-7 rounded border border-[var(--t-border)] bg-[var(--t-surface)] px-2 text-[10px] text-[var(--t-text-muted)] hover:border-red-500 hover:text-red-500"
+                >
+                  Reset ({customLabels.length})
+                </button>
+              )}
+            </div>
           </div>
+
+          {showAddForm && (
+            <div className="grid shrink-0 gap-2 rounded-xl border border-[var(--t-accent)]/40 bg-[var(--t-surface)] p-3 font-mono text-[11px] sm:grid-cols-6">
+              <label className="space-y-1">
+                <span className="text-[10px] text-[var(--t-text-muted)]">Octal (000–377)</span>
+                <input
+                  type="text"
+                  value={draftOctal}
+                  onChange={(e) => setDraftOctal(e.target.value)}
+                  className="h-7 w-full rounded border border-[var(--t-border)] bg-[var(--t-surface-2)] px-2"
+                />
+              </label>
+              <label className="space-y-1 sm:col-span-2">
+                <span className="text-[10px] text-[var(--t-text-muted)]">Parameter Name</span>
+                <input
+                  type="text"
+                  value={draftName}
+                  onChange={(e) => setDraftName(e.target.value)}
+                  placeholder="Custom Altitude"
+                  className="h-7 w-full rounded border border-[var(--t-border)] bg-[var(--t-surface-2)] px-2"
+                />
+              </label>
+              <label className="space-y-1">
+                <span className="text-[10px] text-[var(--t-text-muted)]">System</span>
+                <input
+                  type="text"
+                  value={draftSystem}
+                  onChange={(e) => setDraftSystem(e.target.value)}
+                  className="h-7 w-full rounded border border-[var(--t-border)] bg-[var(--t-surface-2)] px-2"
+                />
+              </label>
+              <label className="space-y-1">
+                <span className="text-[10px] text-[var(--t-text-muted)]">Format</span>
+                <select
+                  value={draftFormat}
+                  onChange={(e) => setDraftFormat(e.target.value as ArincDataFormat)}
+                  className="h-7 w-full rounded border border-[var(--t-border)] bg-[var(--t-surface-2)] px-2"
+                >
+                  <option value="BNR">BNR</option>
+                  <option value="BCD">BCD</option>
+                  <option value="DISC">DISC</option>
+                </select>
+              </label>
+              <div className="flex items-end">
+                <button
+                  type="button"
+                  onClick={handleSaveDraftLabel}
+                  className="h-7 w-full rounded bg-[var(--t-accent)] font-semibold text-white hover:bg-[var(--t-accent-hover)]"
+                >
+                  Save Label
+                </button>
+              </div>
+              {draftFormat === "BNR" && (
+                <>
+                  <label className="space-y-1">
+                    <span className="text-[10px] text-[var(--t-text-muted)]">Sig Bits</span>
+                    <input
+                      type="number"
+                      min={1}
+                      max={19}
+                      value={draftSigBits}
+                      onChange={(e) => setDraftSigBits(e.target.value)}
+                      className="h-7 w-full rounded border border-[var(--t-border)] bg-[var(--t-surface-2)] px-2"
+                    />
+                  </label>
+                  <label className="space-y-1">
+                    <span className="text-[10px] text-[var(--t-text-muted)]">Resolution (LSB)</span>
+                    <input
+                      type="text"
+                      value={draftRes}
+                      onChange={(e) => setDraftRes(e.target.value)}
+                      className="h-7 w-full rounded border border-[var(--t-border)] bg-[var(--t-surface-2)] px-2"
+                    />
+                  </label>
+                  <label className="space-y-1">
+                    <span className="text-[10px] text-[var(--t-text-muted)]">Unit</span>
+                    <input
+                      type="text"
+                      value={draftUnit}
+                      onChange={(e) => setDraftUnit(e.target.value)}
+                      placeholder="deg"
+                      className="h-7 w-full rounded border border-[var(--t-border)] bg-[var(--t-surface-2)] px-2"
+                    />
+                  </label>
+                </>
+              )}
+              {draftFormat === "DISC" && (
+                <label className="space-y-1 sm:col-span-6">
+                  <span className="text-[10px] text-[var(--t-text-muted)]">
+                    Named Discrete Bits (comma-separated, e.g. 11:WOW_ON_GND, 12:GEAR_DOWN)
+                  </span>
+                  <input
+                    type="text"
+                    value={draftDiscBits}
+                    onChange={(e) => setDraftDiscBits(e.target.value)}
+                    placeholder="11:WOW_ON_GND, 12:GEAR_DOWN, 13:ENG_FIRE"
+                    className="h-7 w-full rounded border border-[var(--t-border)] bg-[var(--t-surface-2)] px-2"
+                  />
+                </label>
+              )}
+            </div>
+          )}
 
           <div className="min-h-0 flex-1 overflow-auto rounded-xl border border-[var(--t-border)] bg-[var(--t-surface)]">
             <table className="w-full border-collapse text-left font-mono text-xs">
@@ -855,14 +1145,21 @@ export function Arinc429Studio({
                   <th className="border-b border-[var(--t-border)] px-3 py-2">Parameter Name</th>
                   <th className="border-b border-[var(--t-border)] px-3 py-2">System</th>
                   <th className="border-b border-[var(--t-border)] px-3 py-2">Format</th>
-                  <th className="border-b border-[var(--t-border)] px-3 py-2">Unit / Range</th>
+                  <th className="border-b border-[var(--t-border)] px-3 py-2">Unit / Range / Bits</th>
                   <th className="border-b border-[var(--t-border)] px-3 py-2 text-right">Action</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[var(--t-border-subtle)]">
                 {filteredLabels.map((l) => (
                   <tr key={l.octal} className="hover:bg-[var(--t-surface-2)]/70">
-                    <td className="px-3 py-1.5 font-bold text-[var(--t-accent)]">{l.octal}</td>
+                    <td className="px-3 py-1.5 font-bold text-[var(--t-accent)]">
+                      {l.octal}
+                      {l.isCustom && (
+                        <span className="ml-1.5 rounded bg-[var(--t-accent-soft)] px-1 text-[8px] font-semibold text-[var(--t-accent)]">
+                          ICD
+                        </span>
+                      )}
+                    </td>
                     <td className="px-3 py-1.5 text-[var(--t-text)]">{l.name}</td>
                     <td className="px-3 py-1.5 text-[var(--t-text-muted)]">{l.system}</td>
                     <td className="px-3 py-1.5">
@@ -871,9 +1168,41 @@ export function Arinc429Studio({
                       </span>
                     </td>
                     <td className="px-3 py-1.5 text-[var(--t-text-muted)]">
-                      {[l.unit, l.range].filter(Boolean).join(" · ") || "—"}
+                      {l.discBits
+                        ? `${Object.keys(l.discBits).length} named bits`
+                        : [l.unit, l.range].filter(Boolean).join(" · ") || "—"}
                     </td>
-                    <td className="px-3 py-1.5 text-right">
+                    <td className="whitespace-nowrap px-3 py-1.5 text-right space-x-2">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setDraftOctal(l.octal);
+                          setDraftName(l.name);
+                          setDraftSystem(l.system);
+                          setDraftFormat(l.format);
+                          setDraftSigBits(String(l.sigBits ?? 15));
+                          setDraftRes(String(l.resolution ?? 1));
+                          setDraftUnit(l.unit ?? "");
+                          setDraftDiscBits(formatDiscBitsInput(l.discBits));
+                          setShowAddForm(true);
+                        }}
+                        className="text-[10px] text-[var(--t-text-muted)] hover:text-[var(--t-accent)]"
+                      >
+                        Edit
+                      </button>
+                      {l.isCustom && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            saveCustomLabels(
+                              customLabels.filter((x) => x.octal.padStart(3, "0") !== l.octal)
+                            )
+                          }
+                          className="text-[10px] text-[var(--t-text-faint)] hover:text-red-500"
+                        >
+                          Del
+                        </button>
+                      )}
                       <button
                         type="button"
                         onClick={() => {
@@ -892,7 +1221,7 @@ export function Arinc429Studio({
                         }}
                         className="font-semibold text-[var(--t-accent)] hover:underline"
                       >
-                        Use Label →
+                        Use →
                       </button>
                     </td>
                   </tr>

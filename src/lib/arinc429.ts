@@ -9,6 +9,10 @@ export interface ArincLabelInfo {
   resolution?: number;
   sigBits?: number;
   range?: string;
+  /** Optional named discrete bits (key = ARINC bit number "11".."29") */
+  discBits?: Record<string, string>;
+  /** True for user-added or overridden custom ICD entries */
+  isCustom?: boolean;
 }
 
 export const ARINC429_LABELS: ArincLabelInfo[] = [
@@ -34,8 +38,35 @@ export const ARINC429_LABELS: ArincLabelInfo[] = [
   { octal: "220", name: "Baro-Corrected Altitude #2", system: "ADC / ADIRU", format: "BNR", unit: "ft", resolution: 1, sigBits: 17, range: "±131072 ft" },
   { octal: "235", name: "Baro Correction (hPa)", system: "ADC / ADIRU", format: "BCD", unit: "hPa", range: "745.0–1100.0" },
   { octal: "241", name: "Angle of Attack (AOA)", system: "ADC / ADIRU", format: "BNR", unit: "deg", resolution: 0.0439453125, sigBits: 12, range: "±180°" },
-  { octal: "270", name: "ADC Discrete Status Word #1", system: "ADC / ADIRU", format: "DISC" },
-  { octal: "271", name: "IRS Discrete Status Word", system: "IRS / ADIRU", format: "DISC" },
+  {
+    octal: "270",
+    name: "ADC Discrete Status Word #1",
+    system: "ADC / ADIRU",
+    format: "DISC",
+    discBits: {
+      "11": "AIR_DATA_FAIL",
+      "12": "TAT_PROBE_HEAT",
+      "13": "AOA_VANE_HEAT",
+      "14": "ICED_MODE",
+      "15": "LOW_SPEED_WARN",
+      "16": "OVERSPEED_WARN",
+      "17": "WOW_ON_GND",
+    },
+  },
+  {
+    octal: "271",
+    name: "IRS Discrete Status Word",
+    system: "IRS / ADIRU",
+    format: "DISC",
+    discBits: {
+      "11": "ALIGN_COMPLETE",
+      "12": "NAV_MODE",
+      "13": "ATT_ONLY",
+      "14": "EXCESS_MOTION",
+      "15": "NO_PRESENT_POS",
+      "16": "BATT_PWR_ON",
+    },
+  },
   { octal: "310", name: "Present Position — Latitude (BNR)", system: "IRS / ADIRU", format: "BNR", unit: "deg", resolution: 0.000171661376953125, sigBits: 19, range: "±90°" },
   { octal: "311", name: "Present Position — Longitude (BNR)", system: "IRS / ADIRU", format: "BNR", unit: "deg", resolution: 0.000171661376953125, sigBits: 19, range: "±180°" },
   { octal: "312", name: "Ground Speed (BNR)", system: "IRS / ADIRU", format: "BNR", unit: "kt", resolution: 0.125, sigBits: 15, range: "0–4096 kt" },
@@ -60,9 +91,122 @@ export const ARINC429_LABELS: ArincLabelInfo[] = [
 
 const LABEL_MAP = new Map<string, ArincLabelInfo>(ARINC429_LABELS.map((l) => [l.octal, l]));
 
-export function findArincLabel(octal: string): ArincLabelInfo | undefined {
-  return LABEL_MAP.get(octal.padStart(3, "0"));
+export function findArincLabel(
+  octal: string,
+  customMap?: Map<string, ArincLabelInfo>
+): ArincLabelInfo | undefined {
+  const key = octal.padStart(3, "0");
+  return customMap?.get(key) ?? LABEL_MAP.get(key);
 }
+
+export function formatDiscBitsInput(discBits?: Record<string, string>): string {
+  if (!discBits) return "";
+  return Object.entries(discBits)
+    .map(([k, v]) => `${k}:${v}`)
+    .join(", ");
+}
+
+export function parseDiscBitsInput(raw: string): Record<string, string> | undefined {
+  const map: Record<string, string> = {};
+  for (const part of raw.split(",")) {
+    const idx = part.indexOf(":");
+    if (idx <= 0) continue;
+    const bit = part.slice(0, idx).trim();
+    const label = part.slice(idx + 1).trim();
+    if (/^\d+$/.test(bit) && label) map[bit] = label;
+  }
+  return Object.keys(map).length > 0 ? map : undefined;
+}
+
+export function parseArincIcdCsv(csvText: string): ArincLabelInfo[] {
+  const lines = csvText.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+  if (lines.length === 0) return [];
+  const startIdx = lines[0].toLowerCase().includes("octal") ? 1 : 0;
+  const out: ArincLabelInfo[] = [];
+  for (let i = startIdx; i < lines.length; i++) {
+    const cols = lines[i].split(",").map((c) => c.trim().replace(/^"|"$/g, ""));
+    const octal = (cols[0] ?? "").padStart(3, "0");
+    if (!/^[0-7]{3}$/.test(octal)) continue;
+    const name = cols[1] || `Label ${octal}`;
+    const system = cols[2] || "Custom";
+    const fmtRaw = (cols[3] || "BNR").toUpperCase();
+    const format: ArincDataFormat =
+      fmtRaw === "BCD" ? "BCD" : fmtRaw === "DISC" ? "DISC" : "BNR";
+    const sigBits = cols[4] ? Number(cols[4]) : undefined;
+    const resolution = cols[5] ? Number(cols[5]) : undefined;
+    const unit = cols[6] || undefined;
+    const range = cols[7] || undefined;
+    const discBits = cols[8] ? parseDiscBitsInput(cols[8].replace(/;/g, ",")) : undefined;
+    out.push({
+      octal,
+      name,
+      system,
+      format,
+      sigBits: sigBits && Number.isFinite(sigBits) ? sigBits : undefined,
+      resolution: resolution && Number.isFinite(resolution) ? resolution : undefined,
+      unit,
+      range,
+      discBits,
+      isCustom: true,
+    });
+  }
+  return out;
+}
+
+export function exportArincIcdCsv(labels: ArincLabelInfo[]): string {
+  const header = "octal,name,system,format,sigBits,resolution,unit,range,discBits";
+  const rows = labels.map((l) => {
+    const discStr = l.discBits
+      ? Object.entries(l.discBits)
+          .map(([k, v]) => `${k}:${v}`)
+          .join(";")
+      : "";
+    return [
+      l.octal,
+      l.name,
+      l.system,
+      l.format,
+      l.sigBits ?? "",
+      l.resolution ?? "",
+      l.unit ?? "",
+      l.range ?? "",
+      discStr,
+    ]
+      .map((c) => `"${String(c).replace(/"/g, '""')}"`)
+      .join(",");
+  });
+  return [header, ...rows].join("\n");
+}
+
+export const ARINC_ICD_AI_PROMPT = `Convert the following ARINC 429 ICD table into a valid JSON array for BitScope (yensea.com/tools/bitscope/).
+
+Rules:
+- Output ONLY valid JSON array matching:
+  [
+    {
+      "octal": "203",
+      "name": "Pressure Altitude",
+      "system": "ADC / ADIRU",
+      "format": "BNR",
+      "sigBits": 17,
+      "resolution": 1,
+      "unit": "ft",
+      "range": "±131072 ft"
+    },
+    {
+      "octal": "270",
+      "name": "ADC Discrete Status Word",
+      "system": "ADC / ADIRU",
+      "format": "DISC",
+      "discBits": { "11": "AIR_DATA_FAIL", "17": "WOW_ON_GND" }
+    }
+  ]
+- "format" must be "BNR", "BCD", or "DISC".
+- "octal" must be a 3-digit octal string ("000" to "377").
+- For "DISC" labels, map ARINC bit numbers ("11" to "29") inside "discBits".
+
+Here is my ARINC 429 ICD:
+<<< PASTE YOUR ARINC 429 ICD TABLE HERE >>>`;
 
 export function reverse8Bits(n: number): number {
   let res = 0;
