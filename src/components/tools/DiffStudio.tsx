@@ -199,6 +199,8 @@ export function DiffStudio() {
   const [excelDrop, setExcelDrop] = useState<ExternalFilesDrop | null>(null);
   const [threeWayDrop, setThreeWayDrop] = useState<ExternalFilesDrop | null>(null);
   const [hexDrop, setHexDrop] = useState<ExternalFilesDrop | null>(null);
+  const [imageDrop, setImageDrop] = useState<ExternalFilesDrop | null>(null);
+  const [docsDrop, setDocsDrop] = useState<ExternalFilesDrop | null>(null);
   const [layout, setLayout] = useState<DiffLayout>("split");
   const [filterMode, setFilterMode] = useState<FilterMode>("all");
   const [htmlMode, setHtmlMode] = useState<HtmlMode>("formatted");
@@ -1021,11 +1023,13 @@ export function DiffStudio() {
       setMode("hex");
       showDropToast(`Opened ${Math.min(files.length, 2)} binary file(s) in Hex Diff`);
     } else if (target === "images") {
+      setImageDrop({ rev, files: files.slice(0, 2) });
       setMode("images");
-      showDropToast(`Switched to Images — drop or open each image in L / R panes`);
+      showDropToast(`Opened ${Math.min(files.length, 2)} image(s) in Images view`);
     } else if (target === "docs") {
+      setDocsDrop({ rev, files: files.slice(0, 2) });
       setMode("docs");
-      showDropToast(`Switched to DOCX / PDF — drop or open each file in L / R panes`);
+      showDropToast(`Loaded ${Math.min(files.length, 2)} document(s) in DOCX / PDF — click Extract & Compare`);
     } else {
       const [f0, f1] = files;
       if (f0) await loadTextFile(f0, "left");
@@ -1630,11 +1634,12 @@ export function DiffStudio() {
       </div>
 
       <div className={mode === "images" ? "flex min-h-0 flex-1 flex-col overflow-hidden" : "hidden"}>
-        <ImageDiffView />
+        <ImageDiffView externalDrop={imageDrop} />
       </div>
 
       <div className={mode === "docs" ? "flex min-h-0 flex-1 flex-col overflow-hidden" : "hidden"}>
         <DocsExtractDiffView
+          externalDrop={docsDrop}
           onOpenExtractedTextInDiff={(payload) => {
             setLeftName(payload.leftName);
             setRightName(payload.rightName);

@@ -116,7 +116,11 @@ async function extractPdfText(file: File): Promise<string> {
   return pages.join("\n\n");
 }
 
-export function ImageDiffView() {
+export function ImageDiffView({
+  externalDrop,
+}: {
+  externalDrop?: { rev: number; files: File[] } | null;
+}) {
   const [left, setLeft] = useState<LoadedMedia | null>(null);
   const [right, setRight] = useState<LoadedMedia | null>(null);
   const [viewMode, setViewMode] = useState<ImageViewMode>("swipe");
@@ -133,6 +137,15 @@ export function ImageDiffView() {
     if (side === "left") setLeft({ name: file.name, url });
     else setRight({ name: file.name, url });
   };
+
+  useEffect(() => {
+    if (!externalDrop?.files?.length) return;
+    const [f0, f1] = externalDrop.files;
+    queueMicrotask(() => {
+      if (f0) pickImage(f0, "left");
+      if (f1) pickImage(f1, "right");
+    });
+  }, [externalDrop]);
 
   const loadSampleImages = () => {
     setLeft({ name: "telemetry-v1.svg", url: makeSampleSvgDataUrl(1) });
@@ -391,12 +404,32 @@ export function ImageDiffView() {
   );
 }
 
-export function DocsExtractDiffView({ onOpenExtractedTextInDiff }: UniversalDocsDiffProps) {
+export function DocsExtractDiffView({
+  onOpenExtractedTextInDiff,
+  externalDrop,
+}: UniversalDocsDiffProps & {
+  externalDrop?: { rev: number; files: File[] } | null;
+}) {
   const [docType, setDocType] = useState<"docx" | "pdf">("docx");
   const [leftFile, setLeftFile] = useState<File | null>(null);
   const [rightFile, setRightFile] = useState<File | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!externalDrop?.files?.length) return;
+    const [f0, f1] = externalDrop.files;
+    queueMicrotask(() => {
+      if (f0?.name.toLowerCase().endsWith(".pdf") || f1?.name.toLowerCase().endsWith(".pdf")) {
+        setDocType("pdf");
+      } else if (f0?.name.toLowerCase().endsWith(".docx") || f1?.name.toLowerCase().endsWith(".docx")) {
+        setDocType("docx");
+      }
+      if (f0) setLeftFile(f0);
+      if (f1) setRightFile(f1);
+      setError(null);
+    });
+  }, [externalDrop]);
 
   const runCompare = async () => {
     if (!leftFile || !rightFile) {
