@@ -56,6 +56,7 @@ export function MermaidStudio() {
     }
     return MERMAID_TEMPLATES[0].code;
   });
+  const [selectedTemplate, setSelectedTemplate] = useState<string>(MERMAID_TEMPLATES[0].id);
   const [svgOutput, setSvgOutput] = useState<string>("");
   const [error, setError] = useState<string | null>(null);
   const [isDark, setIsDark] = useState(false);
@@ -172,11 +173,13 @@ export function MermaidStudio() {
         <div className="flex flex-wrap items-center gap-2">
           <select
             aria-label="Load Mermaid template"
-            defaultValue=""
+            value={selectedTemplate}
             onChange={(e) => {
               const tpl = MERMAID_TEMPLATES.find((t) => t.id === e.target.value);
-              if (tpl) setCode(tpl.code);
-              e.target.value = "";
+              if (tpl) {
+                setSelectedTemplate(tpl.id);
+                setCode(tpl.code);
+              }
             }}
             className="h-7 rounded border border-[var(--t-border)] bg-[var(--t-surface-2)] px-2 text-[11px] text-[var(--t-text)]"
           >

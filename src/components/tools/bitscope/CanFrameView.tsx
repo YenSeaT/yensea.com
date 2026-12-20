@@ -25,6 +25,7 @@ export function CanFrameView({
   onSendToBitfields?: (hex: string) => void;
 }) {
   const [canId, setCanId] = useState(CAN_PRESETS[0].canId);
+  const [selectedPreset, setSelectedPreset] = useState(CAN_PRESETS[0].name);
   const [isExtended, setIsExtended] = useState(CAN_PRESETS[0].isExtended);
   const [isFd, setIsFd] = useState(CAN_PRESETS[0].isFd);
   const [payloadInput, setPayloadInput] = useState(CAN_PRESETS[0].payload);
@@ -209,10 +210,11 @@ export function CanFrameView({
         <div className="flex flex-wrap items-center gap-2">
           <select
             aria-label="Load CAN preset"
-            defaultValue=""
+            value={selectedPreset}
             onChange={(e) => {
               const p = CAN_PRESETS.find((x) => x.name === e.target.value);
               if (p) {
+                setSelectedPreset(p.name);
                 setCanId(p.canId);
                 setIsExtended(p.isExtended);
                 setIsFd(p.isFd);
@@ -220,7 +222,6 @@ export function CanFrameView({
                 setSignal(p.signal);
                 setSelectedDbcId("");
               }
-              e.target.value = "";
             }}
             className="h-7 rounded border border-[var(--t-border)] bg-[var(--t-surface-2)] px-2 text-[11px] text-[var(--t-text)]"
           >

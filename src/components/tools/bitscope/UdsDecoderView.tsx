@@ -16,6 +16,7 @@ export function UdsDecoderView({
   onSendToBitfields?: (hex: string) => void;
 }) {
   const [input, setInput] = useState(UDS_PRESETS[0].hex);
+  const [selectedPreset, setSelectedPreset] = useState(UDS_PRESETS[0].hex);
   const [stripIsoTp, setStripIsoTp] = useState(false);
   const [copied, setCopied] = useState<string | null>(null);
 
@@ -82,10 +83,12 @@ export function UdsDecoderView({
             </label>
             <select
               aria-label="Load UDS preset"
-              defaultValue=""
+              value={selectedPreset}
               onChange={(e) => {
-                if (e.target.value) setInput(e.target.value);
-                e.target.value = "";
+                if (e.target.value) {
+                  setSelectedPreset(e.target.value);
+                  setInput(e.target.value);
+                }
               }}
               className="h-7 rounded border border-[var(--t-border)] bg-[var(--t-surface-2)] px-2 text-[11px]"
             >

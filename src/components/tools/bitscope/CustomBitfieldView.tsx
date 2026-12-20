@@ -97,6 +97,7 @@ export interface BitfieldHandoff {
 
 export function CustomBitfieldView({ handoff }: { handoff?: BitfieldHandoff | null }) {
   const [hexInput, setHexInput] = useState(BITFIELD_PRESETS[0].hex);
+  const [selectedPreset, setSelectedPreset] = useState(BITFIELD_PRESETS[0].id);
   const [endian, setEndian] = useState<"big" | "little">(BITFIELD_PRESETS[0].endian);
   const [streamMode, setStreamMode] = useState<"single" | "stream">("stream");
   const [editorMode, setEditorMode] = useState<"visual" | "json" | "docs">("visual");
@@ -271,16 +272,16 @@ export function CustomBitfieldView({ handoff }: { handoff?: BitfieldHandoff | nu
           )}
           <select
             aria-label="Load Bitfield Preset"
-            defaultValue=""
+            value={selectedPreset}
             onChange={(e) => {
               const p = BITFIELD_PRESETS.find((x) => x.id === e.target.value);
               if (p) {
+                setSelectedPreset(p.id);
                 setHexInput(p.hex);
                 setEndian(p.endian);
                 setSchemaText(JSON.stringify(p.schema, null, 2));
                 flash(`Loaded ${p.schema.name}`);
               }
-              e.target.value = "";
             }}
             className="h-7 rounded border border-[var(--t-border)] bg-[var(--t-surface-2)] px-2 text-[10px] text-[var(--t-text)]"
           >

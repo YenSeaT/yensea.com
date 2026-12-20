@@ -37,6 +37,7 @@ export function Arinc429Studio({
 }) {
   const [subTab, setSubTab] = useState<ArincSubTab>("single");
   const [hexInput, setHexInput] = useState(ARINC429_PRESETS[0].hex);
+  const [selectedPreset, setSelectedPreset] = useState(ARINC429_PRESETS[0].hex);
   const [dataFormat, setDataFormat] = useState<ArincDataFormat>("BNR");
   const [sigBits, setSigBits] = useState<number>(17);
   const [resolution, setResolution] = useState<string>("1");
@@ -395,14 +396,14 @@ export function Arinc429Studio({
         <div className="flex flex-wrap items-center gap-2 font-mono text-[11px]">
           <select
             aria-label="Load ARINC 429 preset"
-            defaultValue=""
+            value={selectedPreset}
             onChange={(e) => {
               const p = ARINC429_PRESETS.find((x) => x.hex === e.target.value);
               if (p) {
+                setSelectedPreset(p.hex);
                 applyWord(parseHexWord(p.hex)!, true);
                 setSubTab("single");
               }
-              e.target.value = "";
             }}
             className="h-7 rounded border border-[var(--t-border)] bg-[var(--t-surface)] px-2 text-[11px] text-[var(--t-text)]"
           >
