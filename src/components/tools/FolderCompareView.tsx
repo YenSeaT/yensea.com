@@ -190,6 +190,12 @@ function buildFolderTree(entries: FolderEntry[]): { rows: (collapsedDirs: Set<st
   };
 }
 
+export interface ExternalFolderDrop {
+  rev: number;
+  folders?: { name: string; files: { relPath: string; size: number; file: File }[] }[];
+  zips?: File[];
+}
+
 interface FolderCompareViewProps {
   onOpenFileInDiff: (payload: {
     leftName: string;
@@ -198,6 +204,7 @@ interface FolderCompareViewProps {
     rightText: string;
     isHtml: boolean;
   }) => void;
+  externalDrop?: ExternalFolderDrop | null;
 }
 
 const DEFAULT_EXCLUDES = ".git, node_modules, dist, .next, __pycache__";
@@ -301,7 +308,7 @@ function buildSampleFolders(): {
   return { leftName: "release-v2.4", rightName: "release-v2.5", left, right };
 }
 
-export function FolderCompareView({ onOpenFileInDiff }: FolderCompareViewProps) {
+export function FolderCompareView({ onOpenFileInDiff, externalDrop }: FolderCompareViewProps) {
   const [leftName, setLeftName] = useState("");
   const [rightName, setRightName] = useState("");
   const [leftFiles, setLeftFiles] = useState<VirtualFile[]>([]);
@@ -383,6 +390,32 @@ export function FolderCompareView({ onOpenFileInDiff }: FolderCompareViewProps) 
       setBusy(false);
     }
   };
+
+  useEffect(() => {
+    if (!externalDrop) return;
+    queueMicrotask(() => {
+      if (externalDrop.folders && externalDrop.folders.length > 0) {
+        setError(null);
+        setHashResults({});
+        setScopeFolder(null);
+        setSelectedPaths([]);
+        const [f0, f1] = externalDrop.folders;
+        if (f0) {
+          setLeftName(f0.name);
+          setLeftFiles(f0.files);
+        }
+        if (f1) {
+          setRightName(f1.name);
+          setRightFiles(f1.files);
+        }
+      } else if (externalDrop.zips && externalDrop.zips.length > 0) {
+        const [z0, z1] = externalDrop.zips;
+        if (z0) void handleZipPick(z0, "left");
+        if (z1) void handleZipPick(z1, "right");
+      }
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [externalDrop?.rev]);
 
   const loadSampleFolders = () => {
     setError(null);

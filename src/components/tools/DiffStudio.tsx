@@ -1,11 +1,12 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ExcelDiffView } from "@/components/tools/ExcelDiffView";
-import { FolderCompareView } from "@/components/tools/FolderCompareView";
+import { ExcelDiffView, type ExternalFilesDrop } from "@/components/tools/ExcelDiffView";
+import { FolderCompareView, type ExternalFolderDrop } from "@/components/tools/FolderCompareView";
 import { ThreeWayMergeView } from "@/components/tools/ThreeWayMergeView";
 import { HexDiffView } from "@/components/tools/HexDiffView";
 import { DocsExtractDiffView, ImageDiffView } from "@/components/tools/UniversalMediaDocsDiff";
+import { classifyDroppedMode, readDroppedPayload } from "@/lib/smartDrop";
 import { clearDraft, loadDraft, saveDraft, type DraftPayload } from "@/lib/draftStore";
 import { buildTextDiffHtmlReport, triggerDownload } from "@/lib/diffReport";
 import {
@@ -189,7 +190,15 @@ function renderSegments(
 }
 
 export function DiffStudio() {
-  const [mode, setMode] = useState<ToolMode>("text");
+  const [mode, setMode] = useState<ToolMode>("folders");
+  const [globalDragActive, setGlobalDragActive] = useState(false);
+  const globalDragDepthRef = useRef(0);
+  const dropRevRef = useRef(1);
+  const [dropToast, setDropToast] = useState<string | null>(null);
+  const [folderDrop, setFolderDrop] = useState<ExternalFolderDrop | null>(null);
+  const [excelDrop, setExcelDrop] = useState<ExternalFilesDrop | null>(null);
+  const [threeWayDrop, setThreeWayDrop] = useState<ExternalFilesDrop | null>(null);
+  const [hexDrop, setHexDrop] = useState<ExternalFilesDrop | null>(null);
   const [layout, setLayout] = useState<DiffLayout>("split");
   const [filterMode, setFilterMode] = useState<FilterMode>("all");
   const [htmlMode, setHtmlMode] = useState<HtmlMode>("formatted");
@@ -965,8 +974,122 @@ export function DiffStudio() {
     );
   };
 
+  const showDropToast = useCallback((msg: string) => {
+    setDropToast(msg);
+    setTimeout(() => {
+      setDropToast((cur) => (cur === msg ? null : cur));
+    }, 3500);
+  }, []);
+
+  const handleGlobalDrop = async (e: React.DragEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    globalDragDepthRef.current = 0;
+    setGlobalDragActive(false);
+
+    const payload = await readDroppedPayload(e.dataTransfer);
+    if (payload.folders.length === 0 && payload.files.length === 0) return;
+
+    const target = classifyDroppedMode(payload);
+    const rev = dropRevRef.current++;
+
+    if (payload.folders.length > 0) {
+      setFolderDrop({ rev, folders: payload.folders.slice(0, 2) });
+      setMode("folders");
+      showDropToast(
+        payload.folders.length >= 2
+          ? `Opened 2 folders (${payload.folders[0].name} vs ${payload.folders[1].name})`
+          : `Opened folder "${payload.folders[0].name}" on Left`
+      );
+      return;
+    }
+
+    const files = payload.files;
+    if (target === "folders") {
+      setFolderDrop({ rev, zips: files.slice(0, 2) });
+      setMode("folders");
+      showDropToast(`Opened ${Math.min(files.length, 2)} .zip archive(s) in Folders / ZIP`);
+    } else if (target === "3way") {
+      setThreeWayDrop({ rev, files: files.slice(0, 3) });
+      setMode("3way");
+      showDropToast(`Opened ${Math.min(files.length, 3)} files in 3-Way Merge`);
+    } else if (target === "excel") {
+      setExcelDrop({ rev, files: files.slice(0, 2) });
+      setMode("excel");
+      showDropToast(`Opened ${Math.min(files.length, 2)} spreadsheet(s) in Excel / CSV`);
+    } else if (target === "hex") {
+      setHexDrop({ rev, files: files.slice(0, 2) });
+      setMode("hex");
+      showDropToast(`Opened ${Math.min(files.length, 2)} binary file(s) in Hex Diff`);
+    } else if (target === "images") {
+      setMode("images");
+      showDropToast(`Switched to Images — drop or open each image in L / R panes`);
+    } else if (target === "docs") {
+      setMode("docs");
+      showDropToast(`Switched to DOCX / PDF — drop or open each file in L / R panes`);
+    } else {
+      const [f0, f1] = files;
+      if (f0) await loadTextFile(f0, "left");
+      if (f1) await loadTextFile(f1, "right");
+      if (target === "html") {
+        setMode("html");
+        setHtmlMode(
+          (f0 && f0.size > 300_000) || (f1 && f1.size > 300_000) ? "raw" : "formatted"
+        );
+        showDropToast(`Opened ${Math.min(files.length, 2)} HTML file(s) in HTML view`);
+      } else {
+        setMode("text");
+        showDropToast(`Opened ${Math.min(files.length, 2)} file(s) in Text / Code`);
+      }
+    }
+  };
+
   return (
-    <div className="flex h-[calc(100vh-44px)] flex-col overflow-hidden bg-[var(--t-bg)]">
+    <div
+      onDragEnter={(e) => {
+        if (!e.dataTransfer?.types?.includes("Files")) return;
+        e.preventDefault();
+        globalDragDepthRef.current += 1;
+        setGlobalDragActive(true);
+      }}
+      onDragOver={(e) => {
+        if (!e.dataTransfer?.types?.includes("Files")) return;
+        e.preventDefault();
+      }}
+      onDragLeave={(e) => {
+        if (!e.dataTransfer?.types?.includes("Files")) return;
+        globalDragDepthRef.current = Math.max(0, globalDragDepthRef.current - 1);
+        if (globalDragDepthRef.current === 0) setGlobalDragActive(false);
+      }}
+      onDrop={(e) => {
+        if (!e.dataTransfer?.types?.includes("Files")) return;
+        void handleGlobalDrop(e);
+      }}
+      className="relative flex h-[calc(100vh-44px)] flex-col overflow-hidden bg-[var(--t-bg)]"
+    >
+      {/* Global Smart Drag-and-Drop Overlay */}
+      {globalDragActive && (
+        <div className="pointer-events-none absolute inset-0 z-50 flex items-center justify-center bg-[var(--t-bg)]/80 backdrop-blur-xs">
+          <div className="flex flex-col items-center gap-2 rounded-2xl border-2 border-dashed border-[var(--t-accent)] bg-[var(--t-surface)] px-10 py-8 text-center shadow-xl">
+            <span aria-hidden="true" className="text-3xl">
+              📂
+            </span>
+            <div className="text-sm font-semibold text-[var(--t-text)]">
+              Drop folders or files anywhere to compare
+            </div>
+            <div className="font-mono text-[11px] text-[var(--t-text-muted)]">
+              1–2 folders / .zip · 1–2 files · 3 files (3-Way) · Excel/CSV · HTML · Images · PDF · Binary
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Subtle Smart Drop Toast */}
+      {dropToast && (
+        <div className="pointer-events-none fixed bottom-9 right-4 z-50 rounded-lg border border-[var(--t-accent)]/40 bg-[var(--t-surface)] px-3 py-1.5 font-mono text-[11px] text-[var(--t-text)] shadow-lg">
+          {dropToast}
+        </div>
+      )}
+
       {/* PRIMARY TOOLBAR */}
       <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-[var(--t-border)] bg-[var(--t-surface)] px-3 py-1.5 text-xs">
         <div className="flex flex-wrap items-center gap-2">
@@ -974,11 +1097,11 @@ export function DiffStudio() {
           <div className="inline-flex rounded-md border border-[var(--t-border)] bg-[var(--t-surface-2)] p-0.5">
             {(
               [
+                { id: "folders", label: "Folders / ZIP" },
                 { id: "text", label: "Text / Code" },
                 { id: "3way", label: "3-Way" },
                 { id: "html", label: "HTML" },
                 { id: "excel", label: "Excel / CSV" },
-                { id: "folders", label: "Folders / ZIP" },
                 { id: "images", label: "Images" },
                 { id: "docs", label: "DOCX / PDF" },
                 { id: "hex", label: "Hex" },
@@ -1470,11 +1593,12 @@ export function DiffStudio() {
 
       {/* MAIN WORKSPACE — keep ExcelDiffView & FolderCompareView mounted so state persists */}
       <div className={mode === "excel" ? "flex min-h-0 flex-1 flex-col overflow-hidden" : "hidden"}>
-        <ExcelDiffView />
+        <ExcelDiffView externalDrop={excelDrop} />
       </div>
 
       <div className={mode === "folders" ? "flex min-h-0 flex-1 flex-col overflow-hidden" : "hidden"}>
         <FolderCompareView
+          externalDrop={folderDrop}
           onOpenFileInDiff={(payload) => {
             const tabId = `${payload.leftName}::${payload.rightName}`;
             const label = payload.rightName.split("/").pop() || payload.leftName.split("/").pop() || "Diff";
@@ -1498,11 +1622,11 @@ export function DiffStudio() {
       </div>
 
       <div className={mode === "3way" ? "flex min-h-0 flex-1 flex-col overflow-hidden" : "hidden"}>
-        <ThreeWayMergeView />
+        <ThreeWayMergeView externalDrop={threeWayDrop} />
       </div>
 
       <div className={mode === "hex" ? "flex min-h-0 flex-1 flex-col overflow-hidden" : "hidden"}>
-        <HexDiffView />
+        <HexDiffView externalDrop={hexDrop} />
       </div>
 
       <div className={mode === "images" ? "flex min-h-0 flex-1 flex-col overflow-hidden" : "hidden"}>

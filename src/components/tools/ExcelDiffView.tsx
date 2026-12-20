@@ -338,7 +338,12 @@ function buildSampleWorkbooks(): { left: RawWorkbook; right: RawWorkbook } {
   };
 }
 
-export function ExcelDiffView() {
+export interface ExternalFilesDrop {
+  rev: number;
+  files: File[];
+}
+
+export function ExcelDiffView({ externalDrop }: { externalDrop?: ExternalFilesDrop | null }) {
   const [leftWb, setLeftWb] = useState<RawWorkbook | null>(null);
   const [rightWb, setRightWb] = useState<RawWorkbook | null>(null);
   const [selectedSheet, setSelectedSheet] = useState("");
@@ -411,6 +416,16 @@ export function ExcelDiffView() {
     setPage(0);
     setError(null);
   };
+
+  useEffect(() => {
+    if (!externalDrop?.files?.length) return;
+    const [f0, f1] = externalDrop.files;
+    queueMicrotask(() => {
+      if (f0) void loadWorkbook(f0, "left");
+      if (f1) void loadWorkbook(f1, "right");
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [externalDrop?.rev]);
 
   const syncScroll = useCallback((side: "left" | "right") => {
     if (syncRef.current && syncRef.current !== side) return;

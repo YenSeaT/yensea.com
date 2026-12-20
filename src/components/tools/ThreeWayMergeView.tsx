@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { triggerDownload } from "@/lib/diffReport";
 
 type ConflictResolution = "unresolved" | "left" | "base" | "right" | "both-lr" | "both-rl";
@@ -120,7 +120,11 @@ function resolveBlockLines(block: MergeBlock, choice: ConflictResolution): strin
   }
 }
 
-export function ThreeWayMergeView() {
+export function ThreeWayMergeView({
+  externalDrop,
+}: {
+  externalDrop?: { rev: number; files: File[] } | null;
+}) {
   const [baseName, setBaseName] = useState("config-base.json");
   const [leftName, setLeftName] = useState("config-ours.json");
   const [rightName, setRightName] = useState("config-theirs.json");
@@ -165,6 +169,17 @@ export function ThreeWayMergeView() {
       setRightText(text);
     }
   };
+
+  useEffect(() => {
+    if (!externalDrop?.files?.length) return;
+    const [f0, f1, f2] = externalDrop.files;
+    queueMicrotask(() => {
+      if (f0) void loadFile(f0, "left");
+      if (f1) void loadFile(f1, "base");
+      if (f2) void loadFile(f2, "right");
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [externalDrop?.rev]);
 
   const loadSample = () => {
     setBaseName("config-base.json");

@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 interface BinaryData {
   name: string;
@@ -60,7 +60,11 @@ function buildSampleBinaries(): { left: BinaryData; right: BinaryData } {
   };
 }
 
-export function HexDiffView() {
+export function HexDiffView({
+  externalDrop,
+}: {
+  externalDrop?: { rev: number; files: File[] } | null;
+}) {
   const [left, setLeft] = useState<BinaryData | null>(null);
   const [right, setRight] = useState<BinaryData | null>(null);
   const [diffsOnly, setDiffsOnly] = useState(false);
@@ -81,6 +85,16 @@ export function HexDiffView() {
     if (side === "left") setLeft({ name: file.name, bytes });
     else setRight({ name: file.name, bytes });
   };
+
+  useEffect(() => {
+    if (!externalDrop?.files?.length) return;
+    const [f0, f1] = externalDrop.files;
+    queueMicrotask(() => {
+      if (f0) void loadBinary(f0, "left");
+      if (f1) void loadBinary(f1, "right");
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [externalDrop?.rev]);
 
   const loadSample = () => {
     const s = buildSampleBinaries();
