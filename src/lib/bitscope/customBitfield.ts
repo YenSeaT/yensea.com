@@ -30,21 +30,23 @@ export interface DecodedBitfield {
 }
 
 export const DEFAULT_BITFIELD_SCHEMA: BitfieldSchema = {
-  name: "Status Register",
-  totalBits: 32,
+  name: "Telemetry Packet (64-bit)",
+  totalBits: 64,
   bitOrder: "msb0",
   fields: [
+    { name: "Sync", startBit: 0, length: 8, type: "hex", color: "#a855f7" },
     {
-      name: "Mode",
-      startBit: 0,
+      name: "MsgType",
+      startBit: 8,
       length: 4,
       type: "enum",
-      enumMap: { "0": "INIT", "1": "RUN", "2": "FAULT", "3": "TEST" },
+      enumMap: { "1": "HEARTBEAT", "2": "SENSOR", "3": "FAULT", "4": "CMD" },
       color: "#38bdf8",
     },
+    { name: "SeqNum", startBit: 12, length: 12, type: "uint", color: "#22d3ee" },
     {
       name: "Temp_C",
-      startBit: 4,
+      startBit: 24,
       length: 12,
       type: "int",
       scale: 0.1,
@@ -52,10 +54,87 @@ export const DEFAULT_BITFIELD_SCHEMA: BitfieldSchema = {
       unit: "°C",
       color: "#4ade80",
     },
-    { name: "OverVolt", startBit: 16, length: 1, type: "bool", color: "#f87171" },
-    { name: "FaultCode", startBit: 20, length: 12, type: "hex", color: "#f59e0b" },
+    {
+      name: "BusVolt",
+      startBit: 36,
+      length: 12,
+      type: "uint",
+      scale: 0.01,
+      unit: "V",
+      color: "#f59e0b",
+    },
+    { name: "Alert", startBit: 48, length: 1, type: "bool", color: "#f87171" },
+    { name: "Reserved", startBit: 49, length: 15, type: "hex", color: "#64748b" },
   ],
 };
+
+export interface BitfieldPreset {
+  id: string;
+  label: string;
+  hex: string;
+  endian: "big" | "little";
+  schema: BitfieldSchema;
+}
+
+export const BITFIELD_PRESETS: BitfieldPreset[] = [
+  {
+    id: "telemetry64",
+    label: "Telemetry Stream (2 × 8B = 16B)",
+    hex: "AA 20 01 25 8A F0 80 00  AA 10 02 28 0A D2 00 00",
+    endian: "big",
+    schema: DEFAULT_BITFIELD_SCHEMA,
+  },
+  {
+    id: "fpga32",
+    label: "FPGA Status Register (32-bit)",
+    hex: "12 34 80 0A",
+    endian: "big",
+    schema: {
+      name: "FPGA Status Register",
+      totalBits: 32,
+      bitOrder: "msb0",
+      fields: [
+        {
+          name: "Mode",
+          startBit: 0,
+          length: 4,
+          type: "enum",
+          enumMap: { "0": "INIT", "1": "RUN", "2": "FAULT", "3": "TEST" },
+          color: "#38bdf8",
+        },
+        {
+          name: "Temp_C",
+          startBit: 4,
+          length: 12,
+          type: "int",
+          scale: 0.1,
+          offset: -40,
+          unit: "°C",
+          color: "#4ade80",
+        },
+        { name: "OverVolt", startBit: 16, length: 1, type: "bool", color: "#f87171" },
+        { name: "FaultCode", startBit: 20, length: 12, type: "hex", color: "#f59e0b" },
+      ],
+    },
+  },
+  {
+    id: "spi16",
+    label: "SPI Sensor Header (16-bit)",
+    hex: "A5 3C",
+    endian: "big",
+    schema: {
+      name: "SPI Sensor Header",
+      totalBits: 16,
+      bitOrder: "msb0",
+      fields: [
+        { name: "Write", startBit: 0, length: 1, type: "bool", color: "#f87171" },
+        { name: "RegAddr", startBit: 1, length: 7, type: "hex", color: "#38bdf8" },
+        { name: "DataLen", startBit: 8, length: 4, type: "uint", unit: "B", color: "#4ade80" },
+        { name: "Flags", startBit: 12, length: 4, type: "hex", color: "#f59e0b" },
+      ],
+    },
+  },
+];
 
 export function validateAndDecodeBitfields(
   bytes: number[],

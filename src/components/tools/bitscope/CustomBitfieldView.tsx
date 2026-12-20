@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { parseHexBytes } from "@/lib/bitscope/bytes";
 import {
+  BITFIELD_PRESETS,
   DEFAULT_BITFIELD_SCHEMA,
   validateAndDecodeBitfields,
   type BitfieldDef,
@@ -95,8 +96,9 @@ export interface BitfieldHandoff {
 }
 
 export function CustomBitfieldView({ handoff }: { handoff?: BitfieldHandoff | null }) {
-  const [hexInput, setHexInput] = useState("12 34 80 0A");
-  const [endian, setEndian] = useState<"big" | "little">("big");
+  const [hexInput, setHexInput] = useState(BITFIELD_PRESETS[0].hex);
+  const [endian, setEndian] = useState<"big" | "little">(BITFIELD_PRESETS[0].endian);
+  const [streamMode, setStreamMode] = useState<"single" | "stream">("stream");
   const [editorMode, setEditorMode] = useState<"visual" | "json" | "docs">("visual");
   const [schemaText, setSchemaText] = useState<string>(() =>
     JSON.stringify(DEFAULT_BITFIELD_SCHEMA, null, 2)
@@ -147,6 +149,21 @@ export function CustomBitfieldView({ handoff }: { handoff?: BitfieldHandoff | nu
   const decodedResult = useMemo(() => {
     if (!schema) return null;
     return validateAndDecodeBitfields(parsedBytes.bytes, schema, endian);
+  }, [parsedBytes.bytes, schema, endian]);
+
+  const streamFrames = useMemo(() => {
+    if (!schema) return [];
+    const frameBytes = Math.max(1, Math.ceil(schema.totalBits / 8));
+    const out: { index: number; slice: number[]; decoded: ReturnType<typeof validateAndDecodeBitfields> }[] = [];
+    for (let offset = 0, idx = 1; offset + frameBytes <= parsedBytes.bytes.length; offset += frameBytes, idx++) {
+      const slice = parsedBytes.bytes.slice(offset, offset + frameBytes);
+      out.push({
+        index: idx,
+        slice,
+        decoded: validateAndDecodeBitfields(slice, schema, endian),
+      });
+    }
+    return out;
   }, [parsedBytes.bytes, schema, endian]);
 
   const commitSchema = (next: BitfieldSchema) => {
@@ -253,6 +270,54 @@ export function CustomBitfieldView({ handoff }: { handoff?: BitfieldHandoff | nu
             </span>
           )}
           <select
+            aria-label="Load Bitfield Preset"
+            defaultValue=""
+            onChange={(e) => {
+              const p = BITFIELD_PRESETS.find((x) => x.id === e.target.value);
+              if (p) {
+                setHexInput(p.hex);
+                setEndian(p.endian);
+                setSchemaText(JSON.stringify(p.schema, null, 2));
+                flash(`Loaded ${p.schema.name}`);
+              }
+              e.target.value = "";
+            }}
+            className="h-7 rounded border border-[var(--t-border)] bg-[var(--t-surface-2)] px-2 text-[10px] text-[var(--t-text)]"
+          >
+            <option value="" disabled>
+              Examples…
+            </option>
+            {BITFIELD_PRESETS.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.label}
+              </option>
+            ))}
+          </select>
+          <div className="inline-flex rounded border border-[var(--t-border)] bg-[var(--t-surface-2)] p-0.5 text-[10px]">
+            <button
+              type="button"
+              onClick={() => setStreamMode("single")}
+              className={`rounded px-2 py-0.5 font-semibold ${
+                streamMode === "single"
+                  ? "bg-[var(--t-accent-soft)] text-[var(--t-accent)]"
+                  : "text-[var(--t-text-muted)]"
+              }`}
+            >
+              Single
+            </button>
+            <button
+              type="button"
+              onClick={() => setStreamMode("stream")}
+              className={`rounded px-2 py-0.5 font-semibold ${
+                streamMode === "stream"
+                  ? "bg-[var(--t-accent-soft)] text-[var(--t-accent)]"
+                  : "text-[var(--t-text-muted)]"
+              }`}
+            >
+              Stream ({streamFrames.length})
+            </button>
+          </div>
+          <select
             aria-label="Load saved ICD schema"
             defaultValue=""
             onChange={(e) => {
@@ -289,6 +354,55 @@ export function CustomBitfieldView({ handoff }: { handoff?: BitfieldHandoff | nu
 
       {/* Shared Compact CRC Strip */}
       <CrcStrip bytes={parsedBytes.bytes} />
+
+      {/* Repeating Stream Table (when multiple frames are pasted) */}
+      {streamMode === "stream" && schema && streamFrames.length > 0 && (
+        <div className="rounded-xl border border-[var(--t-border)] bg-[var(--t-surface)] p-3">
+          <div className="mb-2 flex items-center justify-between text-[10px] text-[var(--t-text-muted)]">
+            <span className="font-semibold uppercase text-[var(--t-text)]">
+              Repeating Byte Stream ({streamFrames.length} × {Math.ceil(schema.totalBits / 8)}B frames decoded)
+            </span>
+            <span>
+              Total: {parsedBytes.bytes.length} B
+            </span>
+          </div>
+          <div className="overflow-auto rounded border border-[var(--t-border-subtle)]">
+            <table className="w-full border-collapse text-left text-[11px]">
+              <thead className="bg-[var(--t-surface-2)] text-[10px] uppercase text-[var(--t-text-muted)]">
+                <tr>
+                  <th className="w-12 border-b border-[var(--t-border)] px-2 py-1.5">#</th>
+                  <th className="border-b border-[var(--t-border)] px-2 py-1.5">Frame Hex</th>
+                  {schema.fields.map((f) => (
+                    <th key={f.name} className="border-b border-[var(--t-border)] px-2 py-1.5">
+                      {f.name}
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[var(--t-border-subtle)]">
+                {streamFrames.map((fr) => (
+                  <tr key={fr.index} className="hover:bg-[var(--t-surface-2)]/50">
+                    <td className="px-2 py-1.5 font-semibold text-[var(--t-text-faint)]">
+                      #{fr.index}
+                    </td>
+                    <td className="whitespace-nowrap px-2 py-1.5 text-[10px] text-[var(--t-text-muted)]">
+                      {fr.slice.map((b) => b.toString(16).toUpperCase().padStart(2, "0")).join(" ")}
+                    </td>
+                    {fr.decoded.decoded.map((item) => (
+                      <td
+                        key={item.def.name}
+                        className="whitespace-nowrap px-2 py-1.5 font-semibold text-[var(--t-accent)]"
+                      >
+                        {item.displayValue}
+                      </td>
+                    ))}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
 
       {/* Interactive Color-Coded Bit-Ruler */}
       {schema && decodedResult && (
