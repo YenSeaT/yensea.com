@@ -85,6 +85,85 @@ function cellsEqual(a: string, b: string, ignoreCase: boolean, tolerance: number
   return false;
 }
 
+interface CellSeg {
+  text: string;
+  changed: boolean;
+}
+
+function computeCellDataDiff(a: string, b: string): { left: CellSeg[]; right: CellSeg[] } {
+  if (a === b) {
+    return {
+      left: [{ text: a, changed: false }],
+      right: [{ text: b, changed: false }],
+    };
+  }
+  // Use fast prefix/suffix trim + middle highlight for very long cells
+  if (a.length > 160 || b.length > 160) {
+    let p = 0;
+    while (p < a.length && p < b.length && a[p] === b[p]) p++;
+    let s = 0;
+    while (
+      s < a.length - p &&
+      s < b.length - p &&
+      a[a.length - 1 - s] === b[b.length - 1 - s]
+    ) {
+      s++;
+    }
+    const left: CellSeg[] = [];
+    const right: CellSeg[] = [];
+    if (p > 0) {
+      left.push({ text: a.slice(0, p), changed: false });
+      right.push({ text: b.slice(0, p), changed: false });
+    }
+    const aMid = a.slice(p, a.length - s);
+    const bMid = b.slice(p, b.length - s);
+    if (aMid) left.push({ text: aMid, changed: true });
+    if (bMid) right.push({ text: bMid, changed: true });
+    if (s > 0) {
+      left.push({ text: a.slice(a.length - s), changed: false });
+      right.push({ text: b.slice(b.length - s), changed: false });
+    }
+    return { left, right };
+  }
+
+  // Character-level LCS for crisp numeric/ID/text cell diffs
+  const m = a.length;
+  const n = b.length;
+  const dp = new Uint16Array((m + 1) * (n + 1));
+  for (let i = m - 1; i >= 0; i--) {
+    for (let j = n - 1; j >= 0; j--) {
+      if (a[i] === b[j]) dp[i * (n + 1) + j] = dp[(i + 1) * (n + 1) + j + 1] + 1;
+      else dp[i * (n + 1) + j] = Math.max(dp[(i + 1) * (n + 1) + j], dp[i * (n + 1) + j + 1]);
+    }
+  }
+  const left: CellSeg[] = [];
+  const right: CellSeg[] = [];
+  const push = (arr: CellSeg[], ch: string, changed: boolean) => {
+    const last = arr[arr.length - 1];
+    if (last && last.changed === changed) last.text += ch;
+    else arr.push({ text: ch, changed });
+  };
+  let i = 0;
+  let j = 0;
+  while (i < m && j < n) {
+    if (a[i] === b[j]) {
+      push(left, a[i], false);
+      push(right, b[j], false);
+      i++;
+      j++;
+    } else if (dp[(i + 1) * (n + 1) + j] >= dp[i * (n + 1) + j + 1]) {
+      push(left, a[i], true);
+      i++;
+    } else {
+      push(right, b[j], true);
+      j++;
+    }
+  }
+  while (i < m) push(left, a[i++], true);
+  while (j < n) push(right, b[j++], true);
+  return { left, right };
+}
+
 function alignSheetRows(
   lRows: string[][],
   rRows: string[][],
@@ -268,6 +347,7 @@ export function ExcelDiffView() {
   const [ignoreCase, setIgnoreCase] = useState(false);
   const [formatted, setFormatted] = useState(true);
   const [wordWrap, setWordWrap] = useState(false);
+  const [cellDiffMode, setCellDiffMode] = useState<"data" | "cell">("data");
   const [tolerance, setTolerance] = useState(0);
   const [keyColIdx, setKeyColIdx] = useState<number>(-1);
   const [page, setPage] = useState(0);
@@ -682,6 +762,32 @@ export function ExcelDiffView() {
                               />
                             ) : isMissingSide ? (
                               "\u00A0"
+                            ) : isCellDiff && cellDiffMode === "data" ? (
+                              (() => {
+                                const segs = computeCellDataDiff(
+                                  row.leftCells[cIdx] ?? "",
+                                  row.rightCells[cIdx] ?? ""
+                                );
+                                const list = isLeft ? segs.left : segs.right;
+                                return list.map((seg, sIdx) =>
+                                  seg.changed ? (
+                                    <span
+                                      key={sIdx}
+                                      className={`rounded-[2px] px-[1px] font-bold ${
+                                        isLeft
+                                          ? "bg-[var(--diff-del-word)] text-[var(--diff-del-text)]"
+                                          : "bg-[var(--diff-add-word)] text-[var(--diff-add-text)]"
+                                      }`}
+                                    >
+                                      {seg.text}
+                                    </span>
+                                  ) : (
+                                    <span key={sIdx} className="font-normal opacity-80">
+                                      {seg.text}
+                                    </span>
+                                  )
+                                );
+                              })()
                             ) : (
                               val
                             )}
@@ -833,6 +939,31 @@ export function ExcelDiffView() {
                   </option>
                 ))}
               </select>
+
+              <div
+                className="inline-flex rounded border border-[var(--t-border)] bg-[var(--t-surface)] p-0.5"
+                title="Switch between inline character-level Data Diff and whole-cell highlight"
+              >
+                {(
+                  [
+                    { id: "data", label: "Data Diff" },
+                    { id: "cell", label: "Cell Diff" },
+                  ] as const
+                ).map((m) => (
+                  <button
+                    key={m.id}
+                    type="button"
+                    onClick={() => setCellDiffMode(m.id)}
+                    className={`rounded px-2 py-0.5 font-mono text-[10px] font-medium ${
+                      cellDiffMode === m.id
+                        ? "bg-[var(--t-accent-soft)] text-[var(--t-accent)]"
+                        : "text-[var(--t-text-muted)]"
+                    }`}
+                  >
+                    {m.label}
+                  </button>
+                ))}
+              </div>
 
               <button
                 type="button"
