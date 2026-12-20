@@ -22,7 +22,9 @@ import {
   parseHexWord,
   type ArincDataFormat,
   type ArincLabelInfo,
+  type ArincPackedField,
 } from "@/lib/arinc429";
+import { ArincFieldBuilder } from "@/components/tools/ArincFieldBuilder";
 import { triggerDownload } from "@/lib/diffReport";
 
 type ArincSubTab = "single" | "batch" | "labels";
@@ -70,6 +72,9 @@ export function Arinc429Studio({
   const [draftRes, setDraftRes] = useState("0.01");
   const [draftUnit, setDraftUnit] = useState("");
   const [draftDiscBits, setDraftDiscBits] = useState("");
+  const [draftFields, setDraftFields] = useState<ArincPackedField[]>([]);
+  const [draftSdiMap, setDraftSdiMap] = useState<Record<string, string> | undefined>(undefined);
+  const [draftSsmMap, setDraftSsmMap] = useState<Record<string, string> | undefined>(undefined);
 
   const flashIcd = (msg: string) => {
     setIcdToast(msg);
@@ -178,6 +183,9 @@ export function Arinc429Studio({
       resolution: draftFormat === "BNR" ? Number(draftRes) || 1 : undefined,
       unit: draftUnit.trim() || undefined,
       discBits: draftFormat === "DISC" ? parseDiscBitsInput(draftDiscBits) : undefined,
+      fields: draftFormat === "MIXED" ? draftFields : undefined,
+      sdiMap: draftSdiMap,
+      ssmMap: draftSsmMap,
       isCustom: true,
     };
     const next = [...customLabels.filter((l) => l.octal.padStart(3, "0") !== oct), entry];
@@ -271,7 +279,7 @@ export function Arinc429Studio({
   const formatBatchValue = (row: ReturnType<typeof decodeArinc429>) => {
     const info = row.labelInfo;
     if (info?.format === "MIXED" && info.fields?.length) {
-      return decodeArincMixedFields(row.data19, info.fields)
+      return decodeArincMixedFields(row.word, info.fields, true)
         .map((m) => `${m.field.name}=${m.value}`)
         .join(" · ");
     }
@@ -585,7 +593,9 @@ export function Arinc429Studio({
                           SDI {decoded.sdi}
                         </div>
                         <div className="text-[10px] text-[var(--t-text-faint)]">
-                          bin {decoded.sdi.toString(2).padStart(2, "0")}
+                          {decoded.labelInfo?.sdiMap?.[String(decoded.sdi)]
+                            ? `${decoded.labelInfo.sdiMap[String(decoded.sdi)]} · bin ${decoded.sdi.toString(2).padStart(2, "0")}`
+                            : `bin ${decoded.sdi.toString(2).padStart(2, "0")}`}
                         </div>
                       </div>
                       <div className="h-8 w-px bg-[var(--t-border)]" />
@@ -732,10 +742,23 @@ export function Arinc429Studio({
                               </tr>
                             </thead>
                             <tbody className="divide-y divide-[var(--t-border-subtle)]">
-                              {decodeArincMixedFields(decoded.data19, decoded.labelInfo.fields).map((m) => (
+                              {decodeArincMixedFields(decoded.word, decoded.labelInfo.fields, true).map((m) => (
                                 <tr key={m.field.name}>
                                   <td className="px-2.5 py-1.5 font-semibold text-[var(--t-text)]">
-                                    {m.field.name}
+                                    <span className="inline-flex items-center gap-1.5">
+                                      {m.field.color && (
+                                        <span
+                                          className="h-2 w-2 rounded-full"
+                                          style={{ backgroundColor: m.field.color }}
+                                        />
+                                      )}
+                                      {m.field.name}
+                                      {m.field.group && (
+                                        <span className="rounded bg-[var(--t-surface-3)] px-1 text-[8px] font-normal text-[var(--t-text-muted)]">
+                                          {m.field.group}
+                                        </span>
+                                      )}
+                                    </span>
                                   </td>
                                   <td className="px-2.5 py-1.5 text-[var(--t-text-muted)]">
                                     b{m.field.startBit}..{m.field.startBit - m.field.length + 1} ({m.field.length}b)
@@ -1161,6 +1184,7 @@ export function Arinc429Studio({
                   <option value="BNR">BNR</option>
                   <option value="BCD">BCD</option>
                   <option value="DISC">DISC</option>
+                  <option value="MIXED">MIXED (Bitfields)</option>
                 </select>
               </label>
               <div className="flex items-end">
@@ -1205,6 +1229,16 @@ export function Arinc429Studio({
                     />
                   </label>
                 </>
+              )}
+              {draftFormat === "MIXED" && (
+                <ArincFieldBuilder
+                  fields={draftFields}
+                  onChange={setDraftFields}
+                  sdiMap={draftSdiMap}
+                  onSdiMapChange={setDraftSdiMap}
+                  ssmMap={draftSsmMap}
+                  onSsmMapChange={setDraftSsmMap}
+                />
               )}
               {draftFormat === "DISC" && (
                 <label className="space-y-1 sm:col-span-6">
@@ -1270,6 +1304,9 @@ export function Arinc429Studio({
                           setDraftRes(String(l.resolution ?? 1));
                           setDraftUnit(l.unit ?? "");
                           setDraftDiscBits(formatDiscBitsInput(l.discBits));
+                          setDraftFields(l.fields ? [...l.fields] : []);
+                          setDraftSdiMap(l.sdiMap ? { ...l.sdiMap } : undefined);
+                          setDraftSsmMap(l.ssmMap ? { ...l.ssmMap } : undefined);
                           setShowAddForm(true);
                         }}
                         className="text-[10px] text-[var(--t-text-muted)] hover:text-[var(--t-accent)]"

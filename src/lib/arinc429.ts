@@ -2,7 +2,7 @@ export type ArincDataFormat = "BNR" | "BCD" | "DISC" | "MIXED";
 
 export interface ArincPackedField {
   name: string;
-  /** Inclusive ARINC MSB bit (11..29) */
+  /** Inclusive ARINC MSB bit (1..32; standard data payload is 29..11, or include SDI 10..9 / SSM 31..30) */
   startBit: number;
   /** Number of bits downward from startBit */
   length: number;
@@ -11,6 +11,8 @@ export interface ArincPackedField {
   offset?: number;
   unit?: string;
   enumMap?: Record<string, string>;
+  color?: string;
+  group?: string;
 }
 
 export interface ArincLabelInfo {
@@ -24,8 +26,12 @@ export interface ArincLabelInfo {
   range?: string;
   /** Optional named discrete bits (key = ARINC bit number "11".."29") */
   discBits?: Record<string, string>;
-  /** Optional multi-field packed definitions for MIXED format labels */
+  /** Optional multi-field packed definitions (supports full bits 32..1) */
   fields?: ArincPackedField[];
+  /** Optional custom SDI (bits 10..9) meaning overrides */
+  sdiMap?: Record<string, string>;
+  /** Optional custom SSM (bits 31..30) meaning overrides */
+  ssmMap?: Record<string, string>;
   /** True for user-added or overridden custom ICD entries */
   isCustom?: boolean;
 }
@@ -87,6 +93,7 @@ export const ARINC429_LABELS: ArincLabelInfo[] = [
     name: "Packed Flight Control Status",
     system: "FCS / PRIM",
     format: "MIXED",
+    sdiMap: { "0": "All/Broadcast", "1": "PRIM-1", "2": "PRIM-2", "3": "PRIM-3" },
     fields: [
       {
         name: "Mode",
@@ -94,11 +101,44 @@ export const ARINC429_LABELS: ArincLabelInfo[] = [
         length: 3,
         type: "enum",
         enumMap: { "0": "INIT", "1": "NORM", "2": "ALTN", "3": "DIR", "4": "FAIL" },
+        color: "#38bdf8",
+        group: "Control",
       },
-      { name: "Temp_C", startBit: 26, length: 8, type: "int", scale: 0.5, unit: "°C" },
-      { name: "Channel", startBit: 18, length: 3, type: "uint", unit: "ch" },
-      { name: "WOW_OnGnd", startBit: 15, length: 1, type: "bool" },
-      { name: "FaultFlags", startBit: 14, length: 4, type: "hex" },
+      {
+        name: "Temp_C",
+        startBit: 26,
+        length: 8,
+        type: "int",
+        scale: 0.5,
+        unit: "°C",
+        color: "#4ade80",
+        group: "Health",
+      },
+      {
+        name: "Channel",
+        startBit: 18,
+        length: 3,
+        type: "uint",
+        unit: "ch",
+        color: "#22d3ee",
+        group: "Control",
+      },
+      {
+        name: "WOW_OnGnd",
+        startBit: 15,
+        length: 1,
+        type: "bool",
+        color: "#f87171",
+        group: "Status",
+      },
+      {
+        name: "FaultFlags",
+        startBit: 14,
+        length: 4,
+        type: "hex",
+        color: "#f59e0b",
+        group: "Health",
+      },
     ],
   },
   { octal: "310", name: "Present Position — Latitude (BNR)", system: "IRS / ADIRU", format: "BNR", unit: "deg", resolution: 0.000171661376953125, sigBits: 19, range: "±90°" },
@@ -423,25 +463,29 @@ export interface ArincPreset {
 }
 
 export function decodeArincMixedFields(
-  data19: number,
-  fields: ArincPackedField[]
+  wordOrData19: number,
+  fields: ArincPackedField[],
+  isFullWord32 = false
 ): { field: ArincPackedField; raw: number; value: string }[] {
+  const fullWord = isFullWord32 ? wordOrData19 >>> 0 : ((wordOrData19 & 0x7ffff) << 10) >>> 0;
   return fields.map((field) => {
-    const startIdx = field.startBit - 11; // 18 down to 0
-    const len = Math.max(1, Math.min(19, field.length));
-    const lsbIdx = Math.max(0, startIdx - len + 1);
-    const mask = (1 << len) - 1;
-    const raw = (data19 >>> lsbIdx) & mask;
+    const startBit = Math.max(1, Math.min(32, Math.round(field.startBit)));
+    const len = Math.max(1, Math.min(startBit, Math.round(field.length)));
+    const lsbPos = startBit - len; // 0-based shift from Bit 1
+    const mask = len >= 32 ? 0xffffffff : ((1 << len) - 1) >>> 0;
+    const raw = ((fullWord >>> lsbPos) & mask) >>> 0;
     let value = String(raw);
     if (field.type === "bool") {
       value = raw ? "true (1)" : "false (0)";
     } else if (field.type === "hex") {
       value = `0x${raw.toString(16).toUpperCase().padStart(Math.ceil(len / 4), "0")}`;
     } else if (field.type === "enum") {
-      value = field.enumMap?.[String(raw)] ? `${field.enumMap[String(raw)]} (${raw})` : `Unknown (${raw})`;
+      value = field.enumMap?.[String(raw)]
+        ? `${field.enumMap[String(raw)]} (${raw})`
+        : `Unknown (${raw})`;
     } else if (field.type === "int") {
-      const signBit = 1 << (len - 1);
-      const signed = (raw & signBit) !== 0 ? raw - (1 << len) : raw;
+      const signBit = (1 << (len - 1)) >>> 0;
+      const signed = (raw & signBit) !== 0 ? raw - 2 ** len : raw;
       const scaled = signed * (field.scale ?? 1) + (field.offset ?? 0);
       value = `${Number(scaled.toPrecision(6))}${field.unit ? ` ${field.unit}` : ""}`;
     } else {
