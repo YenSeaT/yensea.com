@@ -8,6 +8,7 @@ import {
   SAMPLE_BATCH_WORDS,
   SSM_MEANINGS,
   decodeArinc429,
+  decodeArincMixedFields,
   decodeBnrSigned,
   encodeArinc429,
   encodeBnrData19,
@@ -269,6 +270,11 @@ export function Arinc429Studio({
 
   const formatBatchValue = (row: ReturnType<typeof decodeArinc429>) => {
     const info = row.labelInfo;
+    if (info?.format === "MIXED" && info.fields?.length) {
+      return decodeArincMixedFields(row.data19, info.fields)
+        .map((m) => `${m.field.name}=${m.value}`)
+        .join(" · ");
+    }
     if (info?.format === "BCD") {
       return `${row.bcd.sign === "-" ? "-" : ""}${row.bcd.digits}${info.unit ? ` ${info.unit}` : ""}`;
     }
@@ -277,6 +283,17 @@ export function Arinc429Studio({
       return `${Number(val.toPrecision(6))}${info.unit ? ` ${info.unit}` : ""}`;
     }
     return `0x${row.data19.toString(16).toUpperCase()}`;
+  };
+
+  const openDefineLabel = (octal: string) => {
+    setDraftOctal(octal);
+    setDraftName("");
+    setDraftSystem("Custom");
+    setDraftFormat("BNR");
+    setDraftDiscBits("");
+    setShowAddForm(true);
+    setLabelQuery("");
+    setSubTab("labels");
   };
 
   const exportBatchCsv = () => {
@@ -455,10 +472,24 @@ export function Arinc429Studio({
                 >
                   {decoded.oddParityValid ? "✓ Odd Parity Valid" : "⚠ Even Parity"}
                 </span>
-                {decoded.labelInfo && (
+                {decoded.labelInfo ? (
                   <span className="rounded border border-[var(--t-border)] bg-[var(--t-surface-2)] px-2 py-0.5 text-[var(--t-text)]">
                     <strong className="text-[var(--t-accent)]">{decoded.arincLabelOctal}</strong> ·{" "}
-                    {decoded.labelInfo.name}
+                    {decoded.labelInfo.name}{" "}
+                    <span className="ml-1 rounded bg-[var(--t-surface-3)] px-1 text-[9px] text-[var(--t-text-muted)]">
+                      {decoded.labelInfo.isCustom ? "Custom ICD" : "Built-in ICD"}
+                    </span>
+                  </span>
+                ) : (
+                  <span className="inline-flex items-center gap-1.5 rounded bg-[var(--diff-mod-bg)] px-2 py-0.5 text-[var(--diff-mod-text)]">
+                    <span>⚠ Unknown label {decoded.arincLabelOctal}</span>
+                    <button
+                      type="button"
+                      onClick={() => openDefineLabel(decoded.arincLabelOctal)}
+                      className="rounded bg-[var(--t-accent)] px-1.5 py-0.5 text-[9px] font-semibold text-white hover:bg-[var(--t-accent-hover)]"
+                    >
+                      + Define in ICD
+                    </button>
                   </span>
                 )}
               </div>
@@ -582,7 +613,7 @@ export function Arinc429Studio({
                         {decoded.data19.toString(16).toUpperCase()})
                       </span>
                       <div className="inline-flex rounded border border-[var(--t-border)] bg-[var(--t-surface-2)] p-0.5 text-[10px]">
-                        {(["BNR", "BCD", "DISC"] as const).map((fmt) => (
+                        {(["BNR", "BCD", "DISC", "MIXED"] as const).map((fmt) => (
                           <button
                             key={fmt}
                             type="button"
@@ -684,6 +715,44 @@ export function Arinc429Studio({
                         >
                           {decoded.bcd.valid ? "Valid BCD nibbles" : "Invalid nibble (> 9)"}
                         </span>
+                      </div>
+                    )}
+
+                    {dataFormat === "MIXED" && (
+                      <div className="overflow-auto rounded-lg border border-[var(--t-border-subtle)] bg-[var(--t-surface-2)]">
+                        {decoded.labelInfo?.fields?.length ? (
+                          <table className="w-full border-collapse text-left text-[11px]">
+                            <thead className="bg-[var(--t-surface)] text-[10px] uppercase text-[var(--t-text-muted)]">
+                              <tr>
+                                <th className="border-b border-[var(--t-border-subtle)] px-2.5 py-1.5">Field</th>
+                                <th className="border-b border-[var(--t-border-subtle)] px-2.5 py-1.5">Bits</th>
+                                <th className="border-b border-[var(--t-border-subtle)] px-2.5 py-1.5">Type</th>
+                                <th className="border-b border-[var(--t-border-subtle)] px-2.5 py-1.5">Raw</th>
+                                <th className="border-b border-[var(--t-border-subtle)] px-2.5 py-1.5">Value</th>
+                              </tr>
+                            </thead>
+                            <tbody className="divide-y divide-[var(--t-border-subtle)]">
+                              {decodeArincMixedFields(decoded.data19, decoded.labelInfo.fields).map((m) => (
+                                <tr key={m.field.name}>
+                                  <td className="px-2.5 py-1.5 font-semibold text-[var(--t-text)]">
+                                    {m.field.name}
+                                  </td>
+                                  <td className="px-2.5 py-1.5 text-[var(--t-text-muted)]">
+                                    b{m.field.startBit}..{m.field.startBit - m.field.length + 1} ({m.field.length}b)
+                                  </td>
+                                  <td className="px-2.5 py-1.5 text-[var(--t-text-muted)]">{m.field.type}</td>
+                                  <td className="px-2.5 py-1.5 text-[var(--t-text-muted)]">{m.raw}</td>
+                                  <td className="px-2.5 py-1.5 font-bold text-[var(--t-accent)]">{m.value}</td>
+                                </tr>
+                              ))}
+                            </tbody>
+                          </table>
+                        ) : (
+                          <div className="p-3 text-[11px] text-[var(--t-text-muted)]">
+                            No packed field definitions on label {decoded.arincLabelOctal}. Try preset{" "}
+                            <strong>274 · Packed Status (Mixed Fields)</strong> or import a custom ICD.
+                          </div>
+                        )}
                       </div>
                     )}
 
@@ -902,7 +971,24 @@ export function Arinc429Studio({
                       {row.arincLabelOctal}
                     </td>
                     <td className="px-2.5 py-1.5 text-[var(--t-text)]">
-                      {row.labelInfo?.name ?? "—"}
+                      {row.labelInfo ? (
+                        <>
+                          {row.labelInfo.name}
+                          {row.labelInfo.isCustom && (
+                            <span className="ml-1.5 rounded bg-[var(--t-accent-soft)] px-1 text-[8px] font-semibold text-[var(--t-accent)]">
+                              ICD
+                            </span>
+                          )}
+                        </>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => openDefineLabel(row.arincLabelOctal)}
+                          className="rounded bg-[var(--diff-mod-bg)] px-1.5 py-0.5 text-[10px] font-semibold text-[var(--diff-mod-text)] hover:underline"
+                        >
+                          ⚠ Unknown — Define →
+                        </button>
+                      )}
                     </td>
                     <td className="px-2.5 py-1.5 text-[var(--t-text-muted)]">{row.sdi}</td>
                     <td className="px-2.5 py-1.5 text-[var(--t-text-muted)]">{row.ssmShort}</td>

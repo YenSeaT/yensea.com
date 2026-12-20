@@ -1,4 +1,17 @@
-export type ArincDataFormat = "BNR" | "BCD" | "DISC";
+export type ArincDataFormat = "BNR" | "BCD" | "DISC" | "MIXED";
+
+export interface ArincPackedField {
+  name: string;
+  /** Inclusive ARINC MSB bit (11..29) */
+  startBit: number;
+  /** Number of bits downward from startBit */
+  length: number;
+  type: "uint" | "int" | "bool" | "enum" | "hex";
+  scale?: number;
+  offset?: number;
+  unit?: string;
+  enumMap?: Record<string, string>;
+}
 
 export interface ArincLabelInfo {
   octal: string;
@@ -11,6 +24,8 @@ export interface ArincLabelInfo {
   range?: string;
   /** Optional named discrete bits (key = ARINC bit number "11".."29") */
   discBits?: Record<string, string>;
+  /** Optional multi-field packed definitions for MIXED format labels */
+  fields?: ArincPackedField[];
   /** True for user-added or overridden custom ICD entries */
   isCustom?: boolean;
 }
@@ -66,6 +81,25 @@ export const ARINC429_LABELS: ArincLabelInfo[] = [
       "15": "NO_PRESENT_POS",
       "16": "BATT_PWR_ON",
     },
+  },
+  {
+    octal: "274",
+    name: "Packed Flight Control Status",
+    system: "FCS / PRIM",
+    format: "MIXED",
+    fields: [
+      {
+        name: "Mode",
+        startBit: 29,
+        length: 3,
+        type: "enum",
+        enumMap: { "0": "INIT", "1": "NORM", "2": "ALTN", "3": "DIR", "4": "FAIL" },
+      },
+      { name: "Temp_C", startBit: 26, length: 8, type: "int", scale: 0.5, unit: "°C" },
+      { name: "Channel", startBit: 18, length: 3, type: "uint", unit: "ch" },
+      { name: "WOW_OnGnd", startBit: 15, length: 1, type: "bool" },
+      { name: "FaultFlags", startBit: 14, length: 4, type: "hex" },
+    ],
   },
   { octal: "310", name: "Present Position — Latitude (BNR)", system: "IRS / ADIRU", format: "BNR", unit: "deg", resolution: 0.000171661376953125, sigBits: 19, range: "±90°" },
   { octal: "311", name: "Present Position — Longitude (BNR)", system: "IRS / ADIRU", format: "BNR", unit: "deg", resolution: 0.000171661376953125, sigBits: 19, range: "±180°" },
@@ -388,6 +422,36 @@ export interface ArincPreset {
   note: string;
 }
 
+export function decodeArincMixedFields(
+  data19: number,
+  fields: ArincPackedField[]
+): { field: ArincPackedField; raw: number; value: string }[] {
+  return fields.map((field) => {
+    const startIdx = field.startBit - 11; // 18 down to 0
+    const len = Math.max(1, Math.min(19, field.length));
+    const lsbIdx = Math.max(0, startIdx - len + 1);
+    const mask = (1 << len) - 1;
+    const raw = (data19 >>> lsbIdx) & mask;
+    let value = String(raw);
+    if (field.type === "bool") {
+      value = raw ? "true (1)" : "false (0)";
+    } else if (field.type === "hex") {
+      value = `0x${raw.toString(16).toUpperCase().padStart(Math.ceil(len / 4), "0")}`;
+    } else if (field.type === "enum") {
+      value = field.enumMap?.[String(raw)] ? `${field.enumMap[String(raw)]} (${raw})` : `Unknown (${raw})`;
+    } else if (field.type === "int") {
+      const signBit = 1 << (len - 1);
+      const signed = (raw & signBit) !== 0 ? raw - (1 << len) : raw;
+      const scaled = signed * (field.scale ?? 1) + (field.offset ?? 0);
+      value = `${Number(scaled.toPrecision(6))}${field.unit ? ` ${field.unit}` : ""}`;
+    } else {
+      const scaled = raw * (field.scale ?? 1) + (field.offset ?? 0);
+      value = `${Number(scaled.toPrecision(6))}${field.unit ? ` ${field.unit}` : ""}`;
+    }
+    return { field, raw, value };
+  });
+}
+
 export const ARINC429_PRESETS: ArincPreset[] = [
   {
     label: "203 · Pressure Alt (35,000 ft)",
@@ -479,6 +543,20 @@ export const ARINC429_PRESETS: ArincPreset[] = [
       })!
     ),
     note: "BCD, 485 kt",
+  },
+  {
+    label: "274 · Packed Status (Mixed Fields)",
+    hex: formatHexWord(
+      encodeArinc429({
+        labelOctal: "274",
+        sdi: 1,
+        ssm: 3,
+        // Mode=1 (NORM)@29..27, Temp=+25.0C (50)@26..19, Ch=2@18..16, WOW=1@15, Fault=0x3@14..11
+        data19: (1 << 16) | (50 << 8) | (2 << 5) | (1 << 4) | 0x3,
+        autoOddParity: true,
+      })!
+    ),
+    note: "MIXED: enum + int + uint + bool + hex",
   },
 ];
 
