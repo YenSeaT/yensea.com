@@ -40,7 +40,9 @@ export function Arinc429Studio({
   const [selectedPreset, setSelectedPreset] = useState(ARINC429_PRESETS[0].hex);
   const [dataFormat, setDataFormat] = useState<ArincDataFormat>("BNR");
   const [sigBits, setSigBits] = useState<number>(17);
+  const [bnrMsb, setBnrMsb] = useState<number>(29);
   const [resolution, setResolution] = useState<string>("1");
+  const [bnrOffset, setBnrOffset] = useState<string>("0");
   const [unit, setUnit] = useState<string>("ft");
   const [autoOddParity, setAutoOddParity] = useState<boolean>(true);
   const [engValueInput, setEngValueInput] = useState<string>("35000");
@@ -70,7 +72,9 @@ export function Arinc429Studio({
   const [draftSystem, setDraftSystem] = useState("Custom");
   const [draftFormat, setDraftFormat] = useState<ArincDataFormat>("BNR");
   const [draftSigBits, setDraftSigBits] = useState("15");
+  const [draftStartBit, setDraftStartBit] = useState("29");
   const [draftRes, setDraftRes] = useState("0.01");
+  const [draftOffset, setDraftOffset] = useState("0");
   const [draftUnit, setDraftUnit] = useState("");
   const [draftDiscBits, setDraftDiscBits] = useState("");
   const [draftFields, setDraftFields] = useState<ArincPackedField[]>([]);
@@ -117,8 +121,15 @@ export function Arinc429Studio({
 
   const bnr = useMemo(() => {
     if (!decoded) return null;
-    return decodeBnrSigned(decoded.data19, sigBits, resNum);
-  }, [decoded, sigBits, resNum]);
+    const off = Number(bnrOffset);
+    return decodeBnrSigned(
+      decoded.data19,
+      sigBits,
+      resNum,
+      bnrMsb,
+      Number.isFinite(off) ? off : 0
+    );
+  }, [decoded, sigBits, resNum, bnrMsb, bnrOffset]);
 
   const batchRows = useMemo(
     () =>
@@ -180,8 +191,16 @@ export function Arinc429Studio({
       name: draftName.trim() || `Label ${oct}`,
       system: draftSystem.trim() || "Custom",
       format: draftFormat,
-      sigBits: draftFormat === "BNR" ? Math.max(1, Math.min(19, Number(draftSigBits) || 15)) : undefined,
+      startBit:
+        draftFormat === "BNR" || draftFormat === "BCD"
+          ? Math.max(11, Math.min(29, Number(draftStartBit) || 29))
+          : undefined,
+      sigBits:
+        draftFormat === "BNR" || draftFormat === "BCD"
+          ? Math.max(1, Math.min(19, Number(draftSigBits) || 15))
+          : undefined,
       resolution: draftFormat === "BNR" ? Number(draftRes) || 1 : undefined,
+      offset: draftFormat === "BNR" ? Number(draftOffset) || 0 : undefined,
       unit: draftUnit.trim() || undefined,
       discBits: draftFormat === "DISC" ? parseDiscBitsInput(draftDiscBits) : undefined,
       fields: draftFormat === "MIXED" ? draftFields : undefined,
@@ -202,8 +221,10 @@ export function Arinc429Studio({
       const info = decodeArinc429(next).labelInfo;
       if (info) {
         setDataFormat(info.format);
+        setBnrMsb(info.startBit ?? 29);
         if (info.sigBits) setSigBits(info.sigBits);
         if (info.resolution !== undefined) setResolution(String(info.resolution));
+        setBnrOffset(String(info.offset ?? 0));
         setUnit(info.unit ?? "");
       }
     }
@@ -661,10 +682,25 @@ export function Arinc429Studio({
                           </div>
                         </div>
 
-                        <div className="grid grid-cols-3 gap-2 text-[11px]">
+                        <div className="grid grid-cols-5 gap-2 text-[11px]">
                           <label className="space-y-1">
                             <span className="block text-[10px] text-[var(--t-text-muted)]">
-                              Sig Bits (1–19)
+                              MSB (11–29)
+                            </span>
+                            <input
+                              type="number"
+                              min={11}
+                              max={29}
+                              value={bnrMsb}
+                              onChange={(e) =>
+                                setBnrMsb(Math.max(11, Math.min(29, Number(e.target.value) || 29)))
+                              }
+                              className="h-7 w-full rounded border border-[var(--t-border)] bg-[var(--t-surface-2)] px-2 text-[var(--t-text)]"
+                            />
+                          </label>
+                          <label className="space-y-1">
+                            <span className="block text-[10px] text-[var(--t-text-muted)]">
+                              Length
                             </span>
                             <input
                               type="number"
@@ -679,12 +715,23 @@ export function Arinc429Studio({
                           </label>
                           <label className="space-y-1">
                             <span className="block text-[10px] text-[var(--t-text-muted)]">
-                              Resolution (LSB)
+                              Resolution
                             </span>
                             <input
                               type="text"
                               value={resolution}
                               onChange={(e) => setResolution(e.target.value)}
+                              className="h-7 w-full rounded border border-[var(--t-border)] bg-[var(--t-surface-2)] px-2 text-[var(--t-text)]"
+                            />
+                          </label>
+                          <label className="space-y-1">
+                            <span className="block text-[10px] text-[var(--t-text-muted)]">
+                              Offset
+                            </span>
+                            <input
+                              type="text"
+                              value={bnrOffset}
+                              onChange={(e) => setBnrOffset(e.target.value)}
                               className="h-7 w-full rounded border border-[var(--t-border)] bg-[var(--t-surface-2)] px-2 text-[var(--t-text)]"
                             />
                           </label>
@@ -1197,10 +1244,25 @@ export function Arinc429Studio({
                   Save Label
                 </button>
               </div>
-              {draftFormat === "BNR" && (
+              {(draftFormat === "BNR" || draftFormat === "BCD") && (
                 <>
                   <label className="space-y-1">
-                    <span className="text-[10px] text-[var(--t-text-muted)]">Sig Bits</span>
+                    <span className="text-[10px] text-[var(--t-text-muted)]">
+                      MSB / Start Bit (11–29)
+                    </span>
+                    <input
+                      type="number"
+                      min={11}
+                      max={29}
+                      value={draftStartBit}
+                      onChange={(e) => setDraftStartBit(e.target.value)}
+                      className="h-7 w-full rounded border border-[var(--t-border)] bg-[var(--t-surface-2)] px-2"
+                    />
+                  </label>
+                  <label className="space-y-1">
+                    <span className="text-[10px] text-[var(--t-text-muted)]">
+                      Length (Bits 1–19)
+                    </span>
                     <input
                       type="number"
                       min={1}
@@ -1210,15 +1272,30 @@ export function Arinc429Studio({
                       className="h-7 w-full rounded border border-[var(--t-border)] bg-[var(--t-surface-2)] px-2"
                     />
                   </label>
-                  <label className="space-y-1">
-                    <span className="text-[10px] text-[var(--t-text-muted)]">Resolution (LSB)</span>
-                    <input
-                      type="text"
-                      value={draftRes}
-                      onChange={(e) => setDraftRes(e.target.value)}
-                      className="h-7 w-full rounded border border-[var(--t-border)] bg-[var(--t-surface-2)] px-2"
-                    />
-                  </label>
+                  {draftFormat === "BNR" && (
+                    <>
+                      <label className="space-y-1">
+                        <span className="text-[10px] text-[var(--t-text-muted)]">
+                          Resolution (LSB)
+                        </span>
+                        <input
+                          type="text"
+                          value={draftRes}
+                          onChange={(e) => setDraftRes(e.target.value)}
+                          className="h-7 w-full rounded border border-[var(--t-border)] bg-[var(--t-surface-2)] px-2"
+                        />
+                      </label>
+                      <label className="space-y-1">
+                        <span className="text-[10px] text-[var(--t-text-muted)]">Offset</span>
+                        <input
+                          type="text"
+                          value={draftOffset}
+                          onChange={(e) => setDraftOffset(e.target.value)}
+                          className="h-7 w-full rounded border border-[var(--t-border)] bg-[var(--t-surface-2)] px-2"
+                        />
+                      </label>
+                    </>
+                  )}
                   <label className="space-y-1">
                     <span className="text-[10px] text-[var(--t-text-muted)]">Unit</span>
                     <input
@@ -1301,8 +1378,10 @@ export function Arinc429Studio({
                           setDraftName(l.name);
                           setDraftSystem(l.system);
                           setDraftFormat(l.format);
+                          setDraftStartBit(String(l.startBit ?? 29));
                           setDraftSigBits(String(l.sigBits ?? 15));
                           setDraftRes(String(l.resolution ?? 1));
+                          setDraftOffset(String(l.offset ?? 0));
                           setDraftUnit(l.unit ?? "");
                           setDraftDiscBits(formatDiscBitsInput(l.discBits));
                           setDraftFields(l.fields ? [...l.fields] : []);

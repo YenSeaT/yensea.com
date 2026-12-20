@@ -22,6 +22,9 @@ export interface ArincLabelInfo {
   format: ArincDataFormat;
   unit?: string;
   resolution?: number;
+  offset?: number;
+  /** Inclusive ARINC MSB bit for BNR/BCD data (defaults to 29) */
+  startBit?: number;
   sigBits?: number;
   range?: string;
   /** Optional named discrete bits (key = ARINC bit number "11".."29") */
@@ -338,23 +341,28 @@ export function decodeBcd19(data19: number, ssm: number): BcdDecoded {
   };
 }
 
-export function decodeBnrSigned(data19: number, sigBits: number, resolution: number): {
+export function decodeBnrSigned(
+  data19: number,
+  sigBits: number,
+  resolution: number,
+  msbBit = 29,
+  offset = 0
+): {
   signedInt: number;
   scaled: number;
 } {
-  // ARINC 429 BNR uses bit 29 (index 18 in data19) as sign bit (two's complement)
-  // Significant bits occupy MSB side down; shift off unused LSB pad bits.
-  const clampedBits = Math.max(1, Math.min(19, Math.round(sigBits)));
-  const shift = 19 - clampedBits;
-  const rawSigned = (data19 >>> shift) & ((1 << clampedBits) - 1);
-  // Treat bit 29 as sign bit if data19 >= 2^18
-  const isNeg = (data19 & 0x40000) !== 0;
-  const signed19 = isNeg ? data19 - 0x80000 : data19;
-  const signedInt = shift > 0 ? Math.trunc(signed19 / (1 << shift)) : signed19;
-  void rawSigned;
+  // Support custom MSB bit (11..29) and configurable significant length (1..19).
+  const clampedMsb = Math.max(11, Math.min(29, Math.round(msbBit)));
+  const maxLen = clampedMsb - 10;
+  const clampedBits = Math.max(1, Math.min(maxLen, Math.round(sigBits)));
+  const lsbIdx = Math.max(0, clampedMsb - 11 - clampedBits + 1);
+  const mask = (1 << clampedBits) - 1;
+  const raw = (data19 >>> lsbIdx) & mask;
+  const signBit = 1 << (clampedBits - 1);
+  const signedInt = (raw & signBit) !== 0 ? raw - (1 << clampedBits) : raw;
   return {
     signedInt,
-    scaled: signedInt * resolution,
+    scaled: signedInt * resolution + offset,
   };
 }
 
