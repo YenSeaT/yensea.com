@@ -878,9 +878,9 @@ export function FolderCompareView({ onOpenFileInDiff }: FolderCompareViewProps) 
                       row.status === "modified"
                         ? "≠"
                         : row.status === "left-only"
-                          ? "←"
+                          ? "→"
                           : row.status === "right-only"
-                            ? "→"
+                            ? "←"
                             : "=";
                     const centerCls =
                       row.status === "modified"
@@ -1002,30 +1002,32 @@ export function FolderCompareView({ onOpenFileInDiff }: FolderCompareViewProps) 
                         {/* LEFT FILE */}
                         <div className={`flex min-w-0 items-center justify-between gap-2 px-3 py-1.5 ${leftBg}`}>
                           <div className="flex min-w-0 items-center gap-1.5">
-                            <input
-                              type="checkbox"
-                              checked={checked}
-                              onChange={() => toggleSelectFile(entry.relPath)}
-                              title="Select 2 files to compare directly"
-                              className="shrink-0 cursor-pointer accent-[var(--t-accent)]"
-                            />
                             {hasLeft ? (
-                              <div
-                                style={{ paddingLeft: `${row.depth * 18 + 6}px` }}
-                                className="flex min-w-0 items-center gap-1.5"
-                              >
-                                <span aria-hidden="true" className="text-[11px] opacity-60">
-                                  📄
-                                </span>
-                                <span className="truncate font-medium text-[var(--t-text)]">
-                                  {row.name}
-                                </span>
-                                {entry.hashChecked && (
-                                  <span className="hidden shrink-0 text-[9px] text-[var(--t-text-faint)] sm:inline">
-                                    SHA-256
+                              <>
+                                <input
+                                  type="checkbox"
+                                  checked={checked}
+                                  onChange={() => toggleSelectFile(entry.relPath)}
+                                  title="Select 2 files to compare directly"
+                                  className="shrink-0 cursor-pointer accent-[var(--t-accent)]"
+                                />
+                                <div
+                                  style={{ paddingLeft: `${row.depth * 18 + 6}px` }}
+                                  className="flex min-w-0 items-center gap-1.5"
+                                >
+                                  <span aria-hidden="true" className="text-[11px] opacity-60">
+                                    📄
                                   </span>
-                                )}
-                              </div>
+                                  <span className="truncate font-medium text-[var(--t-text)]">
+                                    {row.name}
+                                  </span>
+                                  {entry.hashChecked && (
+                                    <span className="hidden shrink-0 text-[9px] text-[var(--t-text-faint)] sm:inline">
+                                      SHA-256
+                                    </span>
+                                  )}
+                                </div>
+                              </>
                             ) : (
                               <span className="select-none pl-4 text-[10px] italic text-[var(--t-text-faint)]">
                                 (missing on left)
@@ -1041,7 +1043,13 @@ export function FolderCompareView({ onOpenFileInDiff }: FolderCompareViewProps) 
                         <button
                           type="button"
                           onClick={() => void openEntry(entry)}
-                          title="Open file diff"
+                          title={
+                            row.status === "left-only"
+                              ? "Only on Left — open diff (→)"
+                              : row.status === "right-only"
+                                ? "Only on Right — open diff (←)"
+                                : "Open file diff"
+                          }
                           className={`flex items-center justify-center border-x border-[var(--t-border)] text-xs font-bold hover:brightness-95 ${centerCls}`}
                         >
                           {centerSym}
@@ -1050,16 +1058,27 @@ export function FolderCompareView({ onOpenFileInDiff }: FolderCompareViewProps) 
                         {/* RIGHT FILE */}
                         <div className={`flex min-w-0 items-center justify-between gap-2 px-3 py-1.5 ${rightBg}`}>
                           {hasRight ? (
-                            <div
-                              style={{ paddingLeft: `${row.depth * 18 + 12}px` }}
-                              className="flex min-w-0 items-center gap-1.5"
-                            >
-                              <span aria-hidden="true" className="text-[11px] opacity-60">
-                                📄
-                              </span>
-                              <span className="truncate font-medium text-[var(--t-text)]">
-                                {row.name}
-                              </span>
+                            <div className="flex min-w-0 items-center gap-1.5">
+                              {!hasLeft && (
+                                <input
+                                  type="checkbox"
+                                  checked={checked}
+                                  onChange={() => toggleSelectFile(entry.relPath)}
+                                  title="Select 2 files to compare directly"
+                                  className="shrink-0 cursor-pointer accent-[var(--t-accent)]"
+                                />
+                              )}
+                              <div
+                                style={{ paddingLeft: `${row.depth * 18 + (hasLeft ? 12 : 6)}px` }}
+                                className="flex min-w-0 items-center gap-1.5"
+                              >
+                                <span aria-hidden="true" className="text-[11px] opacity-60">
+                                  📄
+                                </span>
+                                <span className="truncate font-medium text-[var(--t-text)]">
+                                  {row.name}
+                                </span>
+                              </div>
                             </div>
                           ) : (
                             <span className="select-none pl-4 text-[10px] italic text-[var(--t-text-faint)]">
