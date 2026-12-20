@@ -691,11 +691,29 @@ export function DiffStudio() {
 
   const canMergeHunks = mode === "text" || (mode === "html" && htmlMode === "raw");
 
+  const { leftLineDiffMap, rightLineDiffMap } = useMemo(() => {
+    const lMap = new Map<number, { kind: RowKind; segments: WordSegment[] | null }>();
+    const rMap = new Map<number, { kind: RowKind; segments: WordSegment[] | null }>();
+    for (const row of diffResult.rows) {
+      if (row.leftNum !== null) {
+        lMap.set(row.leftNum, { kind: row.leftKind, segments: row.leftSegments });
+      }
+      if (row.rightNum !== null) {
+        rMap.set(row.rightNum, { kind: row.rightKind, segments: row.rightSegments });
+      }
+    }
+    return { leftLineDiffMap: lMap, rightLineDiffMap: rMap };
+  }, [diffResult.rows]);
+
   const renderSplitPane = (side: "left" | "right") => {
     const isLeft = side === "left";
     const refObj = isLeft ? leftPaneRef : rightPaneRef;
     const fileName = isLeft ? leftName : rightName;
     const wrapCls = wordWrap ? "whitespace-pre-wrap break-words" : "whitespace-pre";
+    const rawText = isLeft ? leftText : rightText;
+    const rawLines = rawText.split("\n");
+    const lineDiffMap = isLeft ? leftLineDiffMap : rightLineDiffMap;
+    const isRawEmpty = rawText.length === 0;
 
     const paneStyle =
       layout === "vertical"
@@ -745,39 +763,91 @@ export function DiffStudio() {
 
         {/* Pane Body */}
         {editMode ? (
-          <textarea
-            value={isLeft ? leftText : rightText}
-            onChange={(e) => {
-              if (isLeft) setLeftText(e.target.value);
-              else setRightText(e.target.value);
-              updateCursor(e, isLeft ? "L" : "R");
-            }}
-            onClick={(e) => updateCursor(e, isLeft ? "L" : "R")}
-            onKeyUp={(e) => updateCursor(e, isLeft ? "L" : "R")}
-            onKeyDown={(e) => {
-              if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") {
-                e.preventDefault();
-                downloadFile(isLeft ? leftText : rightText, fileName);
-              } else if (e.key === "Tab") {
-                e.preventDefault();
-                const el = e.currentTarget;
-                const start = el.selectionStart;
-                const end = el.selectionEnd;
-                const val = el.value;
-                const next = val.slice(0, start) + "\t" + val.slice(end);
-                if (isLeft) setLeftText(next);
-                else setRightText(next);
-                requestAnimationFrame(() => {
-                  el.selectionStart = el.selectionEnd = start + 1;
-                });
-              }
-            }}
-            spellCheck={false}
-            placeholder={`Paste or drop ${side} file here...`}
-            className={`min-h-0 flex-1 resize-none bg-[var(--t-surface)] p-3 font-mono text-xs leading-[22px] text-[var(--t-text)] focus:outline-none ${
-              wordWrap ? "whitespace-pre-wrap" : "whitespace-pre"
-            }`}
-          />
+          <div
+            ref={refObj}
+            onScroll={() => handleSyncScroll(side)}
+            className="min-h-0 flex-1 overflow-auto bg-[var(--t-surface)] font-mono text-xs"
+          >
+            <div className="relative grid min-h-full">
+              {/* Diff-highlighted backdrop layer (drives height, colors & line numbers) */}
+              <div
+                aria-hidden="true"
+                style={{ tabSize: 4 }}
+                className="pointer-events-none col-start-1 row-start-1 select-none py-2"
+              >
+                {isRawEmpty ? (
+                  <div className="flex min-h-[22px] leading-[22px]">
+                    <span className="w-11 shrink-0 border-r border-[var(--t-border-subtle)] pr-2 text-right text-[10px] text-[var(--t-text-faint)]">
+                      1
+                    </span>
+                    <span className="min-w-0 flex-1 px-2 text-[var(--t-text-faint)]">
+                      Paste or drop {side} file here...
+                    </span>
+                  </div>
+                ) : (
+                  rawLines.map((line, i) => {
+                    const lineNum = i + 1;
+                    const info = lineDiffMap.get(lineNum);
+                    const kind: RowKind = info?.kind ?? "equal";
+                    return (
+                      <div
+                        key={`${side}-ed-${lineNum}`}
+                        className={`flex min-h-[22px] items-stretch leading-[22px] ${rowBgClass(kind)}`}
+                      >
+                        <span className="w-11 shrink-0 border-r border-[var(--t-border-subtle)] pr-2 text-right text-[10px] text-[var(--t-text-faint)]">
+                          {lineNum}
+                        </span>
+                        <span className={`min-w-0 flex-1 px-2 ${wrapCls}`}>
+                          {line.length === 0
+                            ? "\u200B"
+                            : renderSegments(
+                                info?.segments ?? null,
+                                line,
+                                side,
+                                false,
+                                findQuery
+                              )}
+                        </span>
+                      </div>
+                    );
+                  })
+                )}
+              </div>
+
+              {/* Transparent native textarea directly on top (exact same grid cell, font, padding & wrap) */}
+              <textarea
+                value={rawText}
+                onChange={(e) => {
+                  if (isLeft) setLeftText(e.target.value);
+                  else setRightText(e.target.value);
+                  updateCursor(e, isLeft ? "L" : "R");
+                }}
+                onClick={(e) => updateCursor(e, isLeft ? "L" : "R")}
+                onKeyUp={(e) => updateCursor(e, isLeft ? "L" : "R")}
+                onKeyDown={(e) => {
+                  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") {
+                    e.preventDefault();
+                    downloadFile(isLeft ? leftText : rightText, fileName);
+                  } else if (e.key === "Tab") {
+                    e.preventDefault();
+                    const el = e.currentTarget;
+                    const start = el.selectionStart;
+                    const end = el.selectionEnd;
+                    const val = el.value;
+                    const next = val.slice(0, start) + "\t" + val.slice(end);
+                    if (isLeft) setLeftText(next);
+                    else setRightText(next);
+                    requestAnimationFrame(() => {
+                      el.selectionStart = el.selectionEnd = start + 1;
+                    });
+                  }
+                }}
+                spellCheck={false}
+                style={{ tabSize: 4 }}
+                className={`col-start-1 row-start-1 min-h-full w-full resize-none overflow-hidden bg-transparent py-2 pl-[52px] pr-2 font-mono text-xs leading-[22px] text-transparent caret-[var(--t-text)] selection:bg-[var(--t-accent)]/30 focus:outline-none ${wrapCls}`}
+              />
+            </div>
+          </div>
         ) : (
           <div
             ref={refObj}
@@ -1740,58 +1810,6 @@ export function DiffStudio() {
             </div>
           )}
 
-          {/* Live Compare Preview while in Edit Mode (Beyond Compare style) */}
-          {editMode && (
-            <div className="flex max-h-[38%] min-h-[120px] shrink-0 flex-col border-t-2 border-[var(--t-border)] bg-[var(--t-surface)]">
-              <div className="flex h-6 shrink-0 items-center justify-between border-b border-[var(--t-border-subtle)] bg-[var(--t-surface-2)] px-3 font-mono text-[10px] text-[var(--t-text-muted)]">
-                <span className="font-semibold text-[var(--t-text)]">LIVE COMPARE PREVIEW</span>
-                <span>
-                  {diffResult.hunks.length === 0
-                    ? "Identical"
-                    : `${diffResult.hunks.length} hunk(s) · +${diffResult.stats.added} -${diffResult.stats.removed} ~${diffResult.stats.modified}`}
-                </span>
-              </div>
-              <div className="min-h-0 flex-1 overflow-auto font-mono text-[11px]">
-                {diffResult.rows.length === 0 ? (
-                  <div className="px-3 py-4 text-[var(--t-text-faint)]">
-                    Type or paste text above to see live diff highlights here.
-                  </div>
-                ) : (
-                  diffResult.rows.slice(0, 400).map((row) => {
-                    const isMod = row.leftKind === "mod" && row.rightKind === "mod";
-                    const kind: RowKind = isMod
-                      ? "mod"
-                      : row.leftKind === "del"
-                        ? "del"
-                        : row.rightKind === "add"
-                          ? "add"
-                          : "equal";
-                    return (
-                      <div
-                        key={`live-${row.index}`}
-                        className={`flex min-h-[20px] items-stretch leading-[20px] ${rowBgClass(kind)}`}
-                      >
-                        <span className="w-9 shrink-0 select-none border-r border-[var(--t-border-subtle)] pr-1.5 text-right text-[10px] text-[var(--t-text-faint)]">
-                          {row.leftNum ?? ""}
-                        </span>
-                        <span className="w-9 shrink-0 select-none border-r border-[var(--t-border-subtle)] pr-1.5 text-right text-[10px] text-[var(--t-text-faint)]">
-                          {row.rightNum ?? ""}
-                        </span>
-                        <span className="w-5 shrink-0 select-none text-center font-bold opacity-75">
-                          {kind === "add" ? "+" : kind === "del" ? "-" : kind === "mod" ? "~" : " "}
-                        </span>
-                        <span className="min-w-0 flex-1 whitespace-pre px-2">
-                          {isMod
-                            ? renderSegments(row.rightSegments, row.rightText, "right", showInvisibles, findQuery)
-                            : highlightText(row.rightText ?? row.leftText ?? "", findQuery, showInvisibles)}
-                        </span>
-                      </div>
-                    );
-                  })
-                )}
-              </div>
-            </div>
-          )}
         </div>
       ) : null}
 
