@@ -38,8 +38,12 @@ export const WATERMARK_CSS_COLORS: Record<WatermarkConfig["color"], string> = {
 /** Dynamically imports pdfjs-dist only on the client and renders fast local thumbnails. */
 export async function loadPdfIntoItems(
   fileBytes: Uint8Array,
-  sourceName: string
+  sourceName: string,
+  opts?: { targetWidth?: number; format?: "jpeg" | "png"; quality?: number }
 ): Promise<{ source: PdfSource; items: PdfPageItem[] }> {
+  const targetWidth = opts?.targetWidth ?? 520;
+  const format = opts?.format ?? "jpeg";
+  const quality = opts?.quality ?? 0.9;
   const sourceId = `src-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
   // Copy bytes so pdf.js transferring buffer to worker never detaches our pdf-lib source copy
   const workerCopy = fileBytes.slice();
@@ -53,8 +57,8 @@ export async function loadPdfIntoItems(
   for (let i = 1; i <= pdf.numPages; i++) {
     const page = await pdf.getPage(i);
     const baseVp = page.getViewport({ scale: 1 });
-    // Render crisp thumbnail (~320px wide) so live preview & grid stay sharp and fast
-    const scale = Math.min(1.2, 340 / Math.max(baseVp.width, 1));
+    const dpr = typeof window !== "undefined" ? Math.min(window.devicePixelRatio || 1, 2) : 1;
+    const scale = Math.min(3.0, (targetWidth * dpr) / Math.max(baseVp.width, 1));
     const vp = page.getViewport({ scale });
 
     const canvas = document.createElement("canvas");
@@ -73,7 +77,10 @@ export async function loadPdfIntoItems(
       sourceName,
       sourcePageIndex: i - 1,
       rotation: 0,
-      thumbUrl: canvas.toDataURL("image/jpeg", 0.85),
+      thumbUrl:
+        format === "png"
+          ? canvas.toDataURL("image/png")
+          : canvas.toDataURL("image/jpeg", quality),
       width: baseVp.width,
       height: baseVp.height,
     });
@@ -90,6 +97,37 @@ export async function loadPdfIntoItems(
     },
     items,
   };
+}
+
+/** Renders a single PDF page at crisp high resolution for the live inspector preview. */
+export async function renderSinglePdfPageHighRes(
+  fileBytes: Uint8Array,
+  pageIndex: number,
+  targetWidth = 900
+): Promise<string> {
+  const workerCopy = fileBytes.slice();
+  const pdfjs = await import("pdfjs-dist");
+  pdfjs.GlobalWorkerOptions.workerSrc = "/pdf.worker.min.mjs";
+
+  const loadingTask = pdfjs.getDocument({ data: workerCopy });
+  const pdf = await loadingTask.promise;
+  const page = await pdf.getPage(pageIndex + 1);
+  const baseVp = page.getViewport({ scale: 1 });
+  const dpr = typeof window !== "undefined" ? Math.min(window.devicePixelRatio || 1, 2) : 1;
+  const scale = Math.min(3.0, (targetWidth * dpr) / Math.max(baseVp.width, 1));
+  const vp = page.getViewport({ scale });
+
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.max(1, Math.floor(vp.width));
+  canvas.height = Math.max(1, Math.floor(vp.height));
+  const ctx = canvas.getContext("2d");
+  if (ctx) {
+    ctx.fillStyle = "#ffffff";
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    await page.render({ canvas, canvasContext: ctx, viewport: vp }).promise;
+  }
+  await loadingTask.destroy();
+  return canvas.toDataURL("image/png");
 }
 
 /** Assembles the final PDF from the ordered page list, rotations, and optional watermark. */

@@ -7,6 +7,7 @@ import {
   createSamplePdfBytes,
   loadPdfIntoItems,
   parsePageRangeSelection,
+  renderSinglePdfPageHighRes,
   type PdfPageItem,
   type PdfSource,
   type WatermarkConfig,
@@ -68,6 +69,10 @@ export function PdfSuite() {
     pageCount: number;
     pageImages: string[];
   } | null>(null);
+
+  // High-res cached preview for the currently focused page in the right inspector
+  const [highResPreview, setHighResPreview] = useState<{ key: string; url: string } | null>(null);
+  const previewCacheRef = useRef<Map<string, string>>(new Map());
 
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -278,8 +283,11 @@ export function PdfSuite() {
         triggerPdfDownload(outBytes, filename);
         setStatus(`Downloaded ${filename} (${targetPages.length} pages, ${(outBytes.length / 1024).toFixed(0)} KB).`);
       } else {
-        // Re-render the actual compiled PDF bytes with pdf.js so every browser/webview shows the exact final output
-        const rendered = await loadPdfIntoItems(outBytes, filename);
+        // Re-render actual compiled PDF bytes at crisp PNG resolution (1100px wide * DPR) so text is razor-sharp
+        const rendered = await loadPdfIntoItems(outBytes, filename, {
+          targetWidth: 1100,
+          format: "png",
+        });
         setPreviewModal({
           bytes: outBytes,
           filename,
@@ -299,6 +307,37 @@ export function PdfSuite() {
     () => pages.find((p) => p.id === focusedId) ?? pages[0] ?? null,
     [pages, focusedId]
   );
+
+  // Lazy-render a razor-sharp PNG for the focused page in the Right Inspector
+  useEffect(() => {
+    if (!focusedPage) return;
+    const key = `${focusedPage.sourceId}:${focusedPage.sourcePageIndex}`;
+    const cached = previewCacheRef.current.get(key);
+    if (cached) {
+      setHighResPreview({ key, url: cached });
+      return;
+    }
+    const src = sources.get(focusedPage.sourceId);
+    if (!src) return;
+    let cancelled = false;
+    void renderSinglePdfPageHighRes(src.bytes, focusedPage.sourcePageIndex, 900)
+      .then((url) => {
+        if (cancelled) return;
+        previewCacheRef.current.set(key, url);
+        setHighResPreview({ key, url });
+      })
+      .catch(() => {
+        // Fall back silently to thumbnail URL
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [focusedPage, sources]);
+
+  const focusedHighResUrl =
+    focusedPage && highResPreview?.key === `${focusedPage.sourceId}:${focusedPage.sourcePageIndex}`
+      ? highResPreview.url
+      : focusedPage?.thumbUrl;
 
   const focusedPageNumber = focusedPage
     ? pages.findIndex((p) => p.id === focusedPage.id) + 1
@@ -699,7 +738,7 @@ export function PdfSuite() {
                 <div className="relative mx-auto flex h-[230px] w-full items-center justify-center overflow-hidden rounded-lg border border-[var(--t-border)] bg-white p-1.5">
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img
-                    src={focusedPage.thumbUrl}
+                    src={focusedHighResUrl}
                     alt={`Live preview of page ${focusedPageNumber}`}
                     style={{
                       transform:

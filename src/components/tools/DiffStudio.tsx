@@ -568,7 +568,13 @@ export function DiffStudio() {
       setRightText(content);
       setRightName(file.name);
     }
-    if (/\.html?$/i.test(file.name)) setMode("html");
+    if (/\.html?$/i.test(file.name)) {
+      setMode("html");
+      // Auto-select Raw Source for large HTML files (> 300 KB) so browser stays instant
+      if (file.size > 300_000) {
+        setHtmlMode("raw");
+      }
+    }
     setExpandedFolds(new Set());
     setActiveHunkIdx(0);
     setSelectedRowIdx(null);
@@ -1339,6 +1345,11 @@ export function DiffStudio() {
                 ~{diffResult.stats.modified} modified
               </span>
               <span>{diffResult.stats.equal} equal</span>
+              {diffResult.fastMode && (
+                <span className="rounded bg-amber-500/20 px-1.5 py-0.5 text-[10px] font-semibold text-amber-600 dark:text-amber-400">
+                  Fast Mode (first 2,000 rows shown)
+                </span>
+              )}
             </div>
             <div className="hidden items-center gap-3 sm:flex">
               {cursorInfo && editMode && (

@@ -51,6 +51,7 @@ export interface DiffResult {
   };
   normalizedLeft: string;
   normalizedRight: string;
+  fastMode?: boolean;
 }
 
 function splitLines(text: string): string[] {
@@ -83,6 +84,13 @@ export function buildHighlightedHtmlPair(
 ): { leftSrcDoc: string; rightSrcDoc: string; changedBlocks: number } {
   if (typeof window === "undefined") {
     return { leftSrcDoc: leftHtml, rightSrcDoc: rightHtml, changedBlocks: 0 };
+  }
+
+  // Guard huge HTML files (> 350 KB) so DOM walking never freezes the tab
+  if (leftHtml.length + rightHtml.length > 350_000) {
+    const strip = (s: string) =>
+      s.replace(/<script\b[^<]*(?:(?!<\/script>)<[^<]*)*<\/script>/gi, "");
+    return { leftSrcDoc: strip(leftHtml), rightSrcDoc: strip(rightHtml), changedBlocks: 0 };
   }
 
   const parseSafe = (html: string) => {
@@ -173,6 +181,16 @@ export function buildHighlightedHtmlPair(
 
 export function extractVisibleHtmlText(html: string): string {
   if (typeof window === "undefined" || !html.trim()) return html;
+  // Guard huge HTML dumps (> 400 KB) using fast linear regex stripping
+  if (html.length > 400_000) {
+    return html
+      .replace(/<(script|style|noscript|template|svg)\b[^<]*(?:(?!<\/\1>)<[^<]*)*<\/\1>/gi, "")
+      .replace(/<[^>]+>/g, "\n")
+      .split(/\r?\n/)
+      .map((l) => l.replace(/\s+/g, " ").trim())
+      .filter(Boolean)
+      .join("\n");
+  }
   const doc = new DOMParser().parseFromString(html, "text/html");
   doc.querySelectorAll("script, style, noscript, template, svg").forEach((el) => el.remove());
 
@@ -211,6 +229,8 @@ export function extractVisibleHtmlText(html: string): string {
 
 export function prettyFormatHtml(html: string): string {
   if (!html.trim()) return html;
+  // Guard huge HTML dumps (> 300 KB) to prevent main-thread regex freeze
+  if (html.length > 300_000) return html;
   const tokens = html
     .replace(/\r\n/g, "\n")
     .replace(/>\s*</g, ">\n<")
@@ -283,6 +303,85 @@ export function computeAlignedDiff(
   // Build comparison strings preserving line count alignment when ignoreBlankLines is false
   const leftComp = leftOrig.map((l) => normalizeForCompare(l, opts));
   const rightComp = rightOrig.map((l) => normalizeForCompare(l, opts));
+
+  // Fast O(N) path for huge files (e.g. 3MB HTML dumps) so Myers diff never freezes the browser tab
+  const isLarge =
+    leftOrig.length + rightOrig.length > 8_000 || prepLeft.length + prepRight.length > 400_000;
+  if (isLarge) {
+    const rows: AlignedDiffRow[] = [];
+    const hunks: DiffHunk[] = [];
+    const maxLen = Math.max(leftOrig.length, rightOrig.length);
+    const MAX_ROWS = 2000;
+    let added = 0;
+    let removed = 0;
+    let modified = 0;
+    let equal = 0;
+    let inHunkId: number | null = null;
+
+    for (let i = 0; i < Math.min(maxLen, MAX_ROWS); i++) {
+      const hasL = i < leftOrig.length;
+      const hasR = i < rightOrig.length;
+      const lLine = hasL ? leftOrig[i] : null;
+      const rLine = hasR ? rightOrig[i] : null;
+      const eq = hasL && hasR && leftComp[i] === rightComp[i];
+      if (eq) {
+        equal++;
+        inHunkId = null;
+        rows.push({
+          index: i,
+          hunkId: null,
+          isHunkStart: false,
+          leftNum: i + 1,
+          rightNum: i + 1,
+          leftText: lLine,
+          rightText: rLine,
+          leftKind: "equal",
+          rightKind: "equal",
+          leftSegments: null,
+          rightSegments: null,
+        });
+      } else {
+        const isStart = inHunkId === null;
+        if (isStart) {
+          inHunkId = hunks.length;
+          hunks.push({
+            id: inHunkId,
+            firstRowIndex: i,
+            leftStart: i,
+            leftCount: hasL ? 1 : 0,
+            rightStart: i,
+            rightCount: hasR ? 1 : 0,
+            kind: hasL && hasR ? "mod" : hasR ? "add" : "del",
+          });
+        }
+        if (hasL && hasR) modified++;
+        else if (hasR) added++;
+        else removed++;
+        rows.push({
+          index: i,
+          hunkId: inHunkId,
+          isHunkStart: isStart,
+          leftNum: hasL ? i + 1 : null,
+          rightNum: hasR ? i + 1 : null,
+          leftText: lLine,
+          rightText: rLine,
+          leftKind: hasL ? (hasR ? "mod" : "del") : "filler",
+          rightKind: hasR ? (hasL ? "mod" : "add") : "filler",
+          leftSegments: null,
+          rightSegments: null,
+        });
+      }
+    }
+
+    return {
+      rows,
+      hunks,
+      stats: { added, removed, modified, equal, totalRows: maxLen },
+      normalizedLeft: prepLeft,
+      normalizedRight: prepRight,
+      fastMode: true,
+    };
+  }
 
   const chunks = diffLines(
     leftComp.length ? leftComp.join("\n") + "\n" : "",
