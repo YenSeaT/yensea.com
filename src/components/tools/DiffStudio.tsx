@@ -10,6 +10,7 @@ import { clearDraft, loadDraft, saveDraft, type DraftPayload } from "@/lib/draft
 import { buildTextDiffHtmlReport, triggerDownload } from "@/lib/diffReport";
 import {
   applyHunkCopy,
+  applySingleLineCopy,
   buildFoldableEntries,
   buildHighlightedHtmlPair,
   computeAlignedDiff,
@@ -60,20 +61,20 @@ const SAMPLE_HTML_LEFT = `<!doctype html><html><head><title>Avionics Report v1</
 
 const SAMPLE_HTML_RIGHT = `<!doctype html><html><head><title>Avionics Report v2</title><style>body{color:#000}</style></head><body><h1>Flight Test Summary</h1><p>Status: <strong>Approved for Release</strong></p><ul><li>SOI-3 Audit: Pass</li><li>Timing Margin: 18.7%</li><li>SOI-4 Signoff: Complete</li></ul><script>console.log('v2')</script></body></html>`;
 
-const SAMPLE_LOG_LEFT = `[08:12:01.104] INFO  INIT    Boot sequence started (build 4820)
-[08:12:01.410] INFO  A653    Partition P1 scheduled (window 10ms)
-[08:12:01.425] INFO  A653    Partition P2 scheduled (window 15ms)
-[08:12:02.008] WARN  BUS429  Parity retry on label 203 (count=1)
-[08:12:02.110] INFO  BITE    Self-test passed (0 faults)
-[08:12:02.500] INFO  SYS     System ready — NORMAL`;
+const SAMPLE_LOG_LEFT = `[08:12:01.104] INFO\tINIT\tBoot sequence started (build 4820)  
+[08:12:01.410] INFO\tA653\tPartition P1 scheduled (window 10ms)
+[08:12:01.425] INFO\tA653\tPartition P2 scheduled (window 15ms)
+[08:12:02.008] WARN\tBUS429\tParity retry on label 203 (count=1)
+[08:12:02.110] INFO\tBITE\tSelf-test passed (0 faults)
+[08:12:02.500] INFO\tSYS\tSystem ready — NORMAL`;
 
-const SAMPLE_LOG_RIGHT = `[08:12:01.104] INFO  INIT    Boot sequence started (build 4825)
-[08:12:01.410] INFO  A653    Partition P1 scheduled (window 10ms)
-[08:12:01.425] INFO  A653    Partition P2 scheduled (window 15ms)
-[08:12:02.008] INFO  BUS429  Label 203 frame OK (retries=0)
-[08:12:02.110] INFO  BITE    Self-test passed (0 faults)
-[08:12:02.312] INFO  WATCH   Redundancy heartbeat synced
-[08:12:02.500] INFO  SYS     System ready — NORMAL`;
+const SAMPLE_LOG_RIGHT = `[08:12:01.104] INFO\tINIT\tBoot sequence started (build 4825)
+[08:12:01.410] INFO\tA653\tPartition P1 scheduled (window 10ms)
+[08:12:01.425] INFO\tA653\tPartition P2 scheduled (window 15ms)
+[08:12:02.008] INFO\tBUS429\tLabel 203 frame OK (retries=0)
+[08:12:02.110] INFO\tBITE\tSelf-test passed (0 faults)
+[08:12:02.312] INFO\tWATCH\tRedundancy heartbeat synced
+[08:12:02.500] INFO\tSYS\tSystem ready — NORMAL`;
 
 
 interface InlineRenderRow {
@@ -591,6 +592,29 @@ export function DiffStudio() {
     setLeftText(updated);
   };
 
+  const copyLineAcross = (row: AlignedDiffRow, dir: "toRight" | "toLeft") => {
+    pushHistory();
+    if (dir === "toRight") {
+      const updated = applySingleLineCopy(
+        diffResult.normalizedLeft,
+        diffResult.normalizedRight,
+        row.leftNum,
+        row.rightNum,
+        row.leftNum
+      );
+      setRightText(updated);
+    } else {
+      const updated = applySingleLineCopy(
+        diffResult.normalizedRight,
+        diffResult.normalizedLeft,
+        row.rightNum,
+        row.leftNum,
+        row.rightNum
+      );
+      setLeftText(updated);
+    }
+  };
+
   const loadTextFile = async (file: File | undefined, side: "left" | "right") => {
     if (!file) return;
     const content = await file.text();
@@ -796,20 +820,43 @@ export function DiffStudio() {
                   <span className="w-11 shrink-0 select-none border-r border-[var(--t-border-subtle)] pr-2 text-right text-[10px] text-[var(--t-text-faint)]">
                     {num ?? ""}
                   </span>
-                  <span className="flex w-6 shrink-0 items-center justify-center">
-                    {canMergeHunks && row.isHunkStart && row.hunkId !== null && (
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          if (isLeft) copyHunkToRight(row.hunkId!);
-                          else copyHunkToLeft(row.hunkId!);
-                        }}
-                        title={isLeft ? "Copy block to Right →" : "← Copy block to Left"}
-                        className="rounded px-1 text-[11px] font-bold text-[var(--t-accent)] hover:bg-[var(--t-accent-soft)]"
-                      >
-                        {isLeft ? "→" : "←"}
-                      </button>
+                  <span className="flex w-10 shrink-0 items-center justify-center gap-0.5">
+                    {canMergeHunks && row.hunkId !== null && (
+                      <>
+                        {row.isHunkStart && (
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              if (isLeft) copyHunkToRight(row.hunkId!);
+                              else copyHunkToLeft(row.hunkId!);
+                            }}
+                            title={
+                              isLeft
+                                ? "Copy entire block to Right (⇒)"
+                                : "(⇐) Copy entire block to Left"
+                            }
+                            className="rounded px-0.5 text-[11px] font-bold text-[var(--t-accent)] hover:bg-[var(--t-accent-soft)]"
+                          >
+                            {isLeft ? "⇒" : "⇐"}
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            copyLineAcross(row, isLeft ? "toRight" : "toLeft");
+                          }}
+                          title={
+                            isLeft
+                              ? "Copy just this line to Right (→)"
+                              : "(←) Copy just this line to Left"
+                          }
+                          className="rounded px-0.5 text-[10px] font-semibold text-[var(--t-text-muted)] opacity-60 hover:bg-[var(--t-accent-soft)] hover:text-[var(--t-accent)] hover:opacity-100"
+                        >
+                          {isLeft ? "→" : "←"}
+                        </button>
+                      </>
                     )}
                   </span>
                   <span className={`min-w-0 flex-1 px-2 ${wrapCls}`}>
@@ -1033,17 +1080,35 @@ export function DiffStudio() {
               Find
             </button>
 
-            <button
-              type="button"
-              onClick={() => setEditMode((v) => !v)}
-              className={`rounded-md border px-2.5 py-1 text-[11px] font-medium ${
-                editMode
-                  ? "border-[var(--t-accent)] bg-[var(--t-accent-soft)] text-[var(--t-accent)]"
-                  : "border-[var(--t-border)] bg-[var(--t-surface-2)] text-[var(--t-text-muted)] hover:text-[var(--t-text)]"
-              }`}
+            {/* Clear Read-Only / Edit mode switch */}
+            <div
+              role="group"
+              aria-label="Edit mode"
+              className="inline-flex rounded-md border border-[var(--t-border)] bg-[var(--t-surface-2)] p-0.5"
             >
-              {editMode ? "Done" : "Edit"}
-            </button>
+              <button
+                type="button"
+                onClick={() => setEditMode(false)}
+                className={`rounded px-2 py-0.5 font-mono text-[10px] font-semibold transition-colors ${
+                  !editMode
+                    ? "bg-[var(--t-surface)] text-[var(--t-text)] shadow-xs"
+                    : "text-[var(--t-text-muted)] hover:text-[var(--t-text)]"
+                }`}
+              >
+                Read-Only
+              </button>
+              <button
+                type="button"
+                onClick={() => setEditMode(true)}
+                className={`rounded px-2 py-0.5 font-mono text-[10px] font-semibold transition-colors ${
+                  editMode
+                    ? "bg-amber-500/20 text-amber-700 dark:text-amber-300"
+                    : "text-[var(--t-text-muted)] hover:text-[var(--t-text)]"
+                }`}
+              >
+                Edit
+              </button>
+            </div>
 
             <button
               type="button"
@@ -1470,6 +1535,59 @@ export function DiffStudio() {
                     )}
                   </span>
                 </div>
+              </div>
+            </div>
+          )}
+
+          {/* Live Compare Preview while in Edit Mode (Beyond Compare style) */}
+          {editMode && (
+            <div className="flex max-h-[38%] min-h-[120px] shrink-0 flex-col border-t-2 border-[var(--t-border)] bg-[var(--t-surface)]">
+              <div className="flex h-6 shrink-0 items-center justify-between border-b border-[var(--t-border-subtle)] bg-[var(--t-surface-2)] px-3 font-mono text-[10px] text-[var(--t-text-muted)]">
+                <span className="font-semibold text-[var(--t-text)]">LIVE COMPARE PREVIEW</span>
+                <span>
+                  {diffResult.hunks.length === 0
+                    ? "Identical"
+                    : `${diffResult.hunks.length} hunk(s) · +${diffResult.stats.added} -${diffResult.stats.removed} ~${diffResult.stats.modified}`}
+                </span>
+              </div>
+              <div className="min-h-0 flex-1 overflow-auto font-mono text-[11px]">
+                {diffResult.rows.length === 0 ? (
+                  <div className="px-3 py-4 text-[var(--t-text-faint)]">
+                    Type or paste text above to see live diff highlights here.
+                  </div>
+                ) : (
+                  diffResult.rows.slice(0, 400).map((row) => {
+                    const isMod = row.leftKind === "mod" && row.rightKind === "mod";
+                    const kind: RowKind = isMod
+                      ? "mod"
+                      : row.leftKind === "del"
+                        ? "del"
+                        : row.rightKind === "add"
+                          ? "add"
+                          : "equal";
+                    return (
+                      <div
+                        key={`live-${row.index}`}
+                        className={`flex min-h-[20px] items-stretch leading-[20px] ${rowBgClass(kind)}`}
+                      >
+                        <span className="w-9 shrink-0 select-none border-r border-[var(--t-border-subtle)] pr-1.5 text-right text-[10px] text-[var(--t-text-faint)]">
+                          {row.leftNum ?? ""}
+                        </span>
+                        <span className="w-9 shrink-0 select-none border-r border-[var(--t-border-subtle)] pr-1.5 text-right text-[10px] text-[var(--t-text-faint)]">
+                          {row.rightNum ?? ""}
+                        </span>
+                        <span className="w-5 shrink-0 select-none text-center font-bold opacity-75">
+                          {kind === "add" ? "+" : kind === "del" ? "-" : kind === "mod" ? "~" : " "}
+                        </span>
+                        <span className="min-w-0 flex-1 whitespace-pre px-2">
+                          {isMod
+                            ? renderSegments(row.rightSegments, row.rightText, "right", showInvisibles, findQuery)
+                            : highlightText(row.rightText ?? row.leftText ?? "", findQuery, showInvisibles)}
+                        </span>
+                      </div>
+                    );
+                  })
+                )}
               </div>
             </div>
           )}

@@ -568,6 +568,32 @@ export function applyHunkCopy(
   return tgtLines.join("\n");
 }
 
+/** Copies or removes a single line inside a diff block (0-based line numbers from AlignedDiffRow). */
+export function applySingleLineCopy(
+  sourceText: string,
+  targetText: string,
+  sourceLineNum: number | null,
+  targetLineNum: number | null,
+  insertAfterLineNum?: number | null
+): string {
+  const srcLines = splitLines(sourceText);
+  const tgtLines = splitLines(targetText);
+  const srcLine = sourceLineNum !== null ? srcLines[sourceLineNum - 1] ?? "" : null;
+
+  if (srcLine !== null && targetLineNum !== null) {
+    // Modify single paired line
+    tgtLines[targetLineNum - 1] = srcLine;
+  } else if (srcLine === null && targetLineNum !== null) {
+    // Delete extra line on target
+    tgtLines.splice(targetLineNum - 1, 1);
+  } else if (srcLine !== null && targetLineNum === null) {
+    // Insert single line into target
+    const idx = insertAfterLineNum && insertAfterLineNum > 0 ? insertAfterLineNum : tgtLines.length;
+    tgtLines.splice(Math.min(idx, tgtLines.length), 0, srcLine);
+  }
+  return tgtLines.join("\n");
+}
+
 export function exportUnifiedPatch(
   leftName: string,
   rightName: string,
