@@ -1,14 +1,17 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import { CONTACT } from "@/data/portfolio";
 import { ThemeToggle } from "@/components/ThemeToggle";
+import { KeepAwakeToggle } from "@/components/KeepAwakeToggle";
 
 const NAV_LINKS = [
-  { label: "The Journey", href: "#journey" },
-  { label: "Chronicles", href: "#stories" },
-  { label: "Systems", href: "#systems" },
-  { label: "Credentials", href: "#credentials" },
+  { label: "The Journey", href: "/#journey" },
+  { label: "Chronicles", href: "/#stories" },
+  { label: "Systems", href: "/#systems" },
+  { label: "Credentials", href: "/#credentials" },
+  { label: "Tools", href: "/tools" },
 ];
 
 export function Navbar() {
@@ -17,26 +20,26 @@ export function Navbar() {
   return (
     <header className="fixed top-0 left-0 right-0 z-50 border-b border-[var(--border)] bg-[var(--bg-primary)]/90 backdrop-blur-md transition-colors duration-300">
       <div className="mx-auto flex max-w-7xl items-center justify-between px-6 py-3.5 lg:px-10">
-        <a
-          href="#"
+        <Link
+          href="/"
           className="flex items-center gap-2 font-mono text-lg font-bold tracking-widest text-[var(--text-primary)] transition-colors hover:text-[var(--accent)]"
         >
           <span className="flex h-7 w-7 items-center justify-center rounded-md bg-[var(--accent)] text-xs font-extrabold text-white dark:text-[#0b0f17]">
             Y
           </span>
           <span>YENSEA</span>
-        </a>
+        </Link>
 
         {/* Desktop Nav */}
         <nav className="hidden items-center gap-6 md:flex">
           {NAV_LINKS.map((link) => (
-            <a
+            <Link
               key={link.href}
               href={link.href}
               className="text-sm font-medium text-[var(--text-secondary)] transition-colors hover:text-[var(--text-primary)]"
             >
               {link.label}
-            </a>
+            </Link>
           ))}
 
           <div className="flex items-center gap-2 border-l border-[var(--border)] pl-5">
@@ -66,19 +69,21 @@ export function Navbar() {
               </svg>
             </a>
 
+            <KeepAwakeToggle />
             <ThemeToggle />
           </div>
 
-          <a
-            href="#contact"
+          <Link
+            href="/#contact"
             className="rounded-lg bg-[var(--accent)] px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-[var(--accent-hover)] dark:text-[#0b0f17]"
           >
             Contact
-          </a>
+          </Link>
         </nav>
 
         {/* Mobile Controls */}
         <div className="flex items-center gap-2 md:hidden">
+          <KeepAwakeToggle />
           <ThemeToggle />
           <button
             type="button"
@@ -95,14 +100,14 @@ export function Navbar() {
       {mobileOpen && (
         <nav className="flex flex-col gap-3 border-t border-[var(--border)] bg-[var(--bg-primary)] px-6 py-4 md:hidden">
           {NAV_LINKS.map((link) => (
-            <a
+            <Link
               key={link.href}
               href={link.href}
               onClick={() => setMobileOpen(false)}
               className="text-sm font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
             >
               {link.label}
-            </a>
+            </Link>
           ))}
           <div className="flex gap-3 pt-2">
             <a
@@ -121,13 +126,13 @@ export function Navbar() {
             >
               LinkedIn
             </a>
-            <a
-              href="#contact"
+            <Link
+              href="/#contact"
               onClick={() => setMobileOpen(false)}
               className="rounded-md bg-[var(--accent)] px-4 py-1.5 text-xs font-semibold text-white dark:text-[#0b0f17]"
             >
               Contact
-            </a>
+            </Link>
           </div>
         </nav>
       )}
