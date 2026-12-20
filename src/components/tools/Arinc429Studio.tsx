@@ -426,7 +426,7 @@ export function Arinc429Studio({
                 setSubTab("single");
               }
             }}
-            className="h-7 rounded border border-[var(--t-border)] bg-[var(--t-surface)] px-2 text-[11px] text-[var(--t-text)]"
+            className="rounded border border-[var(--t-border)] bg-[var(--t-surface)] px-2 py-1 text-[11px] text-[var(--t-text)]"
           >
             <option value="" disabled>
               Load Preset…
@@ -905,7 +905,7 @@ export function Arinc429Studio({
                       <select
                         value={decoded.sdi}
                         onChange={(e) => handleApplySdi(Number(e.target.value))}
-                        className="h-8 w-full rounded border border-[var(--t-border)] bg-[var(--t-surface-2)] px-2 text-xs text-[var(--t-text)]"
+                        className="w-full rounded border border-[var(--t-border)] bg-[var(--t-surface-2)] px-2 py-1.5 text-xs text-[var(--t-text)]"
                       >
                         {[0, 1, 2, 3].map((v) => (
                           <option key={v} value={v}>
@@ -921,7 +921,7 @@ export function Arinc429Studio({
                     <select
                       value={decoded.ssm}
                       onChange={(e) => handleApplySsm(Number(e.target.value))}
-                      className="h-8 w-full rounded border border-[var(--t-border)] bg-[var(--t-surface-2)] px-2 text-xs text-[var(--t-text)]"
+                      className="w-full rounded border border-[var(--t-border)] bg-[var(--t-surface-2)] px-2 py-1.5 text-xs text-[var(--t-text)]"
                     >
                       {[0, 1, 2, 3].map((v) => (
                         <option key={v} value={v}>
@@ -1227,7 +1227,7 @@ export function Arinc429Studio({
                 <select
                   value={draftFormat}
                   onChange={(e) => setDraftFormat(e.target.value as ArincDataFormat)}
-                  className="h-7 w-full rounded border border-[var(--t-border)] bg-[var(--t-surface-2)] px-2"
+                  className="w-full rounded border border-[var(--t-border)] bg-[var(--t-surface-2)] px-2 py-1 text-[11px]"
                 >
                   <option value="BNR">BNR</option>
                   <option value="BCD">BCD</option>

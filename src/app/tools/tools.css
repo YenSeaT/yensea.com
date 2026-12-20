@@ -100,9 +100,8 @@ html.dark .tools-shell {
   background-color: var(--t-surface-2);
   color: var(--t-text);
   border-color: var(--t-border);
-  padding-inline: 0.5rem;
-  line-height: normal;
-  vertical-align: middle;
+  padding: 0.25rem 0.5rem;
+  line-height: 1.25;
   cursor: pointer;
 }
 
