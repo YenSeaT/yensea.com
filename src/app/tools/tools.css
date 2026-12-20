@@ -93,3 +93,35 @@ html.dark .tools-shell {
 .diff-filler-cell {
   background-image: var(--diff-filler);
 }
+
+/* Crisp theme-matched native dropdowns across all /tools */
+.tools-shell select {
+  color-scheme: light;
+  background-color: var(--t-surface-2);
+  color: var(--t-text);
+  border-color: var(--t-border);
+  padding-right: 1.5rem;
+  cursor: pointer;
+}
+
+.tools-shell select:hover {
+  border-color: var(--t-accent);
+}
+
+.tools-shell select:focus {
+  outline: none;
+  border-color: var(--t-accent);
+  box-shadow: 0 0 0 2px var(--t-accent-soft);
+}
+
+html.dark .tools-shell select {
+  color-scheme: dark;
+  background-color: var(--t-surface-2);
+  color: var(--t-text);
+}
+
+.tools-shell select option {
+  background-color: var(--t-surface);
+  color: var(--t-text);
+  padding: 6px 10px;
+}
