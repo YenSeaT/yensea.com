@@ -57,7 +57,19 @@ Tested in both **Light** and **Dark** themes with **0 JavaScript console errors*
 
 ## 4. Production Deployment & Live Verification
 
-*Pending push and Hostinger FTPS deployment — updated immediately after live verification.*
+- **Commit Deployed:** `9d668dc` (`origin main`)
+- **GitHub Actions Run:** `50704206793` — **PASS** (`4m30s` on rerun after a transient Hostinger FTPS `max-retries exceeded` timeout)
+- **Live Verification Results (`https://yensea.com/`):** `0` JS console errors, `0` MIME/worker errors across all 7 routes:
+
+| Live Route | HTTP | Status | Verified Details |
+| --- | --- | --- | --- |
+| `https://yensea.com/` | `200` | **PASS** | Clean portfolio render, 0 JS errors. |
+| `https://yensea.com/tools/` | `200` | **PASS** | 4 distinct SVG icons, zero stray `support-qr.png` text. |
+| `https://yensea.com/tools/aerospace/` | `200` | **PASS** | Clean notice card redirecting to `/tools/bitscope/` and `/tools/mermaid/`. |
+| `https://yensea.com/tools/diff/` | `200` | **PASS** | Crisp Tailwind toolbar, vertically centered `<select>`s, `? Guide` modal opens & closes with `Esc` across modes. |
+| `https://yensea.com/tools/pdf/` | `200` | **PASS** | Pre-load `? Guide`, `Sample PDF` works with `/pdf.worker.min.mjs` served as `text/javascript`, `Preview Final PDF` renders crisp PNG pages. |
+| `https://yensea.com/tools/bitscope/` | `200` | **PASS** | Unified `? Guide` modal; all 4 tabs (`ARINC 429`, `CAN / CAN FD`, `UDS`, `Bitfields & CRC`) crisp & centered in Light and Dark modes. |
+| `https://yensea.com/tools/mermaid/` | `200` | **PASS** | Template & PNG scale `<select>`s synced & vertically centered, live Light/Dark SVG theme sync, `? Guide` modal + `Esc`. |
 
 ---
 
