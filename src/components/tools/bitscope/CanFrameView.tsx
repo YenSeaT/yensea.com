@@ -223,7 +223,7 @@ export function CanFrameView({
                 setSelectedDbcId("");
               }
             }}
-            className="h-7 rounded border border-[var(--t-border)] bg-[var(--t-surface-2)] px-2 text-[11px] text-[var(--t-text)]"
+            className="rounded border border-[var(--t-border)] bg-[var(--t-surface-2)] px-2 py-1 text-[11px] text-[var(--t-text)]"
           >
             <option value="" disabled>
               Load Preset…
@@ -405,7 +405,7 @@ export function CanFrameView({
                     setIsExtended(m.isExtended);
                   }
                 }}
-                className="h-7 w-full rounded border border-[var(--t-border)] bg-[var(--t-surface-2)] px-2 text-[11px]"
+                className="w-full rounded border border-[var(--t-border)] bg-[var(--t-surface-2)] px-2 py-1 text-[11px]"
               >
                 <option value="">(Manual No-DBC Signal)</option>
                 {dbcMessages.map((m) => (
@@ -505,7 +505,7 @@ export function CanFrameView({
                     onChange={(e) =>
                       setSignal({ ...signal, byteOrder: e.target.value as CanByteOrder })
                     }
-                    className="h-7 w-full rounded border border-[var(--t-border)] bg-[var(--t-surface-2)] px-2"
+                    className="w-full rounded border border-[var(--t-border)] bg-[var(--t-surface-2)] px-2 py-1"
                   >
                     <option value="intel">Intel (LE)</option>
                     <option value="motorola">Motorola (BE)</option>
@@ -518,7 +518,7 @@ export function CanFrameView({
                     onChange={(e) =>
                       setSignal({ ...signal, valueType: e.target.value as CanValueType })
                     }
-                    className="h-7 w-full rounded border border-[var(--t-border)] bg-[var(--t-surface-2)] px-2"
+                    className="w-full rounded border border-[var(--t-border)] bg-[var(--t-surface-2)] px-2 py-1"
                   >
                     <option value="uint">Unsigned</option>
                     <option value="int">Signed (2&apos;s comp)</option>

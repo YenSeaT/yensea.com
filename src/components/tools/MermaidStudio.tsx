@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import mermaid from "mermaid";
+import { ToolGuideModal } from "@/components/tools/ToolGuideModal";
 
 const STORAGE_KEY = "yensea.mermaid.draft.v1";
 
@@ -56,7 +57,7 @@ export function MermaidStudio() {
     }
     return MERMAID_TEMPLATES[0].code;
   });
-  const [selectedTemplate, setSelectedTemplate] = useState<string>(MERMAID_TEMPLATES[0].id);
+  const selectedTemplate = MERMAID_TEMPLATES.find((t) => t.code === code)?.id ?? "";
   const [svgOutput, setSvgOutput] = useState<string>("");
   const [error, setError] = useState<string | null>(null);
   const [isDark, setIsDark] = useState(false);
@@ -65,6 +66,7 @@ export function MermaidStudio() {
   const [transparentBg, setTransparentBg] = useState(false);
   const [copiedSvg, setCopiedSvg] = useState(false);
   const [fullscreen, setFullscreen] = useState(false);
+  const [showGuide, setShowGuide] = useState(false);
   const renderIdRef = useRef(0);
 
   // Persist draft locally
@@ -176,12 +178,9 @@ export function MermaidStudio() {
             value={selectedTemplate}
             onChange={(e) => {
               const tpl = MERMAID_TEMPLATES.find((t) => t.id === e.target.value);
-              if (tpl) {
-                setSelectedTemplate(tpl.id);
-                setCode(tpl.code);
-              }
+              if (tpl) setCode(tpl.code);
             }}
-            className="h-7 rounded border border-[var(--t-border)] bg-[var(--t-surface-2)] px-2 text-[11px] text-[var(--t-text)]"
+            className="rounded border border-[var(--t-border)] bg-[var(--t-surface-2)] px-2 py-1 text-[11px] text-[var(--t-text)]"
           >
             <option value="" disabled>
               Templates…
@@ -234,7 +233,7 @@ export function MermaidStudio() {
             aria-label="PNG export scale"
             value={pngScale}
             onChange={(e) => setPngScale(Number(e.target.value) as 1 | 2 | 4)}
-            className="h-7 rounded border border-[var(--t-border)] bg-[var(--t-surface-2)] px-2 text-[10px] text-[var(--t-text)]"
+            className="rounded border border-[var(--t-border)] bg-[var(--t-surface-2)] px-2 py-1 text-[10px] text-[var(--t-text)]"
           >
             <option value={1}>PNG 1×</option>
             <option value={2}>PNG 2×</option>
@@ -274,6 +273,13 @@ export function MermaidStudio() {
             className="h-7 rounded bg-[var(--t-accent)] px-2.5 text-[10px] font-semibold text-white hover:bg-[var(--t-accent-hover)] disabled:opacity-40"
           >
             PNG ↓
+          </button>
+          <button
+            type="button"
+            onClick={() => setShowGuide(true)}
+            className="h-7 rounded border border-[var(--t-accent)] bg-[var(--t-accent-soft)] px-2 text-[10px] font-semibold text-[var(--t-accent)] hover:bg-[var(--t-accent)] hover:text-white"
+          >
+            ? Guide
           </button>
         </div>
       </div>
@@ -327,6 +333,57 @@ export function MermaidStudio() {
           </div>
         </div>
       </div>
+
+      <ToolGuideModal
+        open={showGuide}
+        onClose={() => setShowGuide(false)}
+        title="Mermaid Studio Guide"
+        subtitle="Offline diagram-as-code editor with live theme sync and high-DPI SVG/PNG export."
+        overviewColumns={["Feature", "What it does", "Notes"]}
+        overviewRows={[
+          {
+            label: "Templates",
+            description: "Quick-start diagrams for Avionics (AFDX/A653), UDS sequence, State Machine, and Privacy Architecture.",
+            detail: "Replaces current editor text immediately.",
+          },
+          {
+            label: "Zoom & Fullscreen",
+            description: "Zooms the live SVG preview (40%–250%) or hides the editor for presentations.",
+            detail: "Preview zoom does not change exported PNG size.",
+          },
+          {
+            label: "PNG 1× / 2× / 4×",
+            description: "Controls exported raster PNG pixel resolution (2× or 4× stays crisp in slides and docs).",
+            detail: "Click PNG ↓ to download; toggle Transparent PNG if needed.",
+          },
+          {
+            label: "Copy SVG / SVG ↓",
+            description: "Copies raw inline SVG markup or downloads an infinitely scalable .svg file.",
+            detail: "Rendered locally via Mermaid strict security mode.",
+          },
+          {
+            label: "Auto-Save Draft",
+            description: "Saves your diagram code automatically in browser localStorage after 500 ms.",
+            detail: "Survives page reloads; never uploaded anywhere.",
+          },
+        ]}
+        howToSteps={[
+          "Select a starter template from Templates… or write Mermaid syntax directly in the left pane (flowchart, sequenceDiagram, stateDiagram-v2, etc.).",
+          "Toggle the top-bar Light / Dark switch to preview how your diagram adapts to both themes automatically.",
+          "Check the error bar below the editor if a syntax error occurs; valid previous output stays visible until fixed.",
+          "Choose PNG 1×, 2×, or 4× (and optional Transparent PNG), then click PNG ↓, SVG ↓, or Copy SVG.",
+        ]}
+        shortcuts={[
+          { keys: "Tab", action: "Insert 2 spaces inside the editor" },
+          { keys: "Esc", action: "Close this guide dialog" },
+        ]}
+        limitations={[
+          "Runs with Mermaid securityLevel: \"strict\" — embedded HTML tags and clickable JavaScript links inside diagram labels are sanitized.",
+          "PNG export rasterizes via the browser HTML5 <canvas>; extremely wide diagrams at 4× scale may hit browser canvas pixel limits (use SVG ↓ for lossless infinite scaling).",
+          "Drafts are stored only in local browser storage and are not synced across devices or backed up to a server.",
+        ]}
+        tip="Zoom controls only scale the on-screen preview; PNG 1× / 2× / 4× controls the actual pixel dimensions of the downloaded PNG file."
+      />
     </div>
   );
 }

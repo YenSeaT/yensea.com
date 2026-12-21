@@ -338,7 +338,7 @@ export function ArincFieldBuilder({
                             type: e.target.value as ArincPackedField["type"],
                           })
                         }
-                        className="h-6 rounded border border-[var(--t-border)] bg-[var(--t-surface-2)] px-1"
+                        className="rounded border border-[var(--t-border)] bg-[var(--t-surface-2)] px-1.5 py-0.5 text-[10px]"
                       >
                         <option value="uint">uint</option>
                         <option value="int">int</option>

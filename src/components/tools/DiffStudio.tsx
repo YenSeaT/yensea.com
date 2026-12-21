@@ -9,6 +9,7 @@ import { DocsExtractDiffView, ImageDiffView } from "@/components/tools/Universal
 import { classifyDroppedMode, readDroppedPayload } from "@/lib/smartDrop";
 import { clearDraft, loadDraft, saveDraft, type DraftPayload } from "@/lib/draftStore";
 import { buildTextDiffHtmlReport, triggerDownload } from "@/lib/diffReport";
+import { ToolGuideModal } from "@/components/tools/ToolGuideModal";
 import {
   applyHunkCopy,
   applySingleLineCopy,
@@ -214,6 +215,7 @@ export function DiffStudio() {
 
   // Find bar (Ctrl+F)
   const [showFind, setShowFind] = useState(false);
+  const [showGuide, setShowGuide] = useState(false);
   const [findQuery, setFindQuery] = useState("");
   const [activeMatchIdx, setActiveMatchIdx] = useState(0);
   const findInputRef = useRef<HTMLInputElement>(null);
@@ -1206,8 +1208,9 @@ export function DiffStudio() {
         </div>
 
         {/* Right Toolbar Controls */}
+        <div className="flex flex-wrap items-center gap-1.5">
         {mode !== "excel" && mode !== "folders" && mode !== "images" && mode !== "docs" && mode !== "3way" && mode !== "hex" && (
-          <div className="flex flex-wrap items-center gap-1.5">
+          <>
             {/* Prev / Next Diff */}
             <div className="inline-flex items-center rounded-md border border-[var(--t-border)] bg-[var(--t-surface-2)]">
               <button
@@ -1385,8 +1388,16 @@ export function DiffStudio() {
             >
               Report .html
             </button>
-          </div>
+          </>
         )}
+          <button
+            type="button"
+            onClick={() => setShowGuide(true)}
+            className="rounded-md border border-[var(--t-accent)] bg-[var(--t-accent-soft)] px-2 py-1 font-mono text-[11px] font-semibold text-[var(--t-accent)] hover:bg-[var(--t-accent)] hover:text-white"
+          >
+            ? Guide
+          </button>
+        </div>
       </div>
 
       {/* Quiet IndexedDB Draft Crash Recovery Banner (REQ-SAVE-04) */}
@@ -2113,6 +2124,79 @@ export function DiffStudio() {
           </>
         )}
       </footer>
+
+      <ToolGuideModal
+        open={showGuide}
+        onClose={() => setShowGuide(false)}
+        title="Diff Studio Guide"
+        subtitle="Offline multi-format comparison suite inspired by Beyond Compare, WinMerge, and GitHub."
+        overviewHeading="Comparison Modes"
+        overviewColumns={["Mode", "Use It For", "Highlights"]}
+        overviewRows={[
+          {
+            label: "Folders / ZIP",
+            description: "Compare local directories or .zip archives side-by-side in a Split tree with SHA-256 verification.",
+            detail: "Copy-direction arrows, exclude globs, Export ZIP Report, Session Tabs.",
+          },
+          {
+            label: "Text / Code",
+            description: "Split, Vertical, or Inline diff with word-level highlights, Wrap, Sync scroll, ¶ invisibles, and live inline Edit mode.",
+            detail: "Hunk/line copy, Rules, .patch & standalone Report .html export.",
+          },
+          {
+            label: "3-Way",
+            description: "Three-pane merge (Left / Ours | Base | Right / Theirs) into a live merged output.",
+            detail: "Conflict detection and per-side acceptance.",
+          },
+          {
+            label: "HTML",
+            description: "Compare Pretty DOM Tags, Visible Text Only, Raw Source, or sandboxed Rendered Preview.",
+            detail: "Strict sandboxed iframe blocks scripts inside previews.",
+          },
+          {
+            label: "Excel / CSV",
+            description: "Side-by-side spreadsheet diff with key-column alignment, numeric tolerance, and inline cell editing.",
+            detail: "Data Diff (default) or Cell Diff toggle, arrow-key navigation.",
+          },
+          {
+            label: "Images",
+            description: "Visual PNG/JPG/WebP/SVG comparison in Side-by-Side, Onion Skin, Swipe, and Pixel Delta modes.",
+            detail: "Works completely offline in browser canvas.",
+          },
+          {
+            label: "DOCX / PDF",
+            description: "Extracts OOXML paragraphs & tracked changes (w:ins / w:del) or local PDF text via pdf.js worker.",
+            detail: "No Microsoft Word or server upload required.",
+          },
+          {
+            label: "Hex",
+            description: "Byte-level binary diff (16 bytes/row) with offset jump and ASCII preview.",
+            detail: "Great for firmware dumps and compiled artifacts.",
+          },
+        ]}
+        howToSteps={[
+          "Drag & drop 1 folder, 2 folders, .zip archives, or 2–3 files directly anywhere onto the window — Smart Drop automatically switches to the matching mode.",
+          "In Folders / ZIP, click any file row to open it in a Session Tab; click the Folders / ZIP tab to return without losing your loaded tree.",
+          "In Text / Code, switch between Read-Only and Edit at the top right to type directly inside the diff view with live highlighting and Tab indentation.",
+          "Use F7 / Shift+F7 to jump between diff hunks, Rules to ignore whitespace/case/blank lines, and .patch or Report .html to export shareable offline reports.",
+        ]}
+        shortcuts={[
+          { keys: "F7 / Shift+F7", action: "Jump to next / previous diff hunk" },
+          { keys: "Ctrl+F", action: "Open find bar in current diff" },
+          { keys: "Ctrl+Z", action: "Undo last merge / swap" },
+          { keys: "Ctrl+S", action: "Save edited left/right pane" },
+          { keys: "Tab", action: "Insert indentation inside inline Edit mode" },
+          { keys: "Esc", action: "Close find bar or this guide dialog" },
+        ]}
+        limitations={[
+          "Fast Mode activates automatically on very large files (>8,000 lines) to keep scrolling responsive, trading off word-level inline highlights.",
+          "DOCX / PDF diff compares extracted text only — page layout, margins, fonts, embedded diagrams, and styling changes are not compared visually.",
+          "Archive comparison supports .zip files natively; .7z, .rar, and .tar.gz archives must be extracted first.",
+          "HTML Rendered Preview runs inside a strict sandboxed iframe so scripts and external resources are blocked by design.",
+          "Browser RAM limits apply to multi-hundred-megabyte files, and saving may download a file copy where the File System Access API is unavailable.",
+        ]}
+        tip="Try dragging two folders onto the tab to compare trees, then open individual files — Session Tabs keep the folder tree one click away."
+      />
     </div>
   );
 }

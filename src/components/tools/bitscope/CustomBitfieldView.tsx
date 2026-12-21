@@ -283,7 +283,7 @@ export function CustomBitfieldView({ handoff }: { handoff?: BitfieldHandoff | nu
                 flash(`Loaded ${p.schema.name}`);
               }
             }}
-            className="h-7 rounded border border-[var(--t-border)] bg-[var(--t-surface-2)] px-2 text-[10px] text-[var(--t-text)]"
+            className="rounded border border-[var(--t-border)] bg-[var(--t-surface-2)] px-2 py-1 text-[10px] text-[var(--t-text)]"
           >
             <option value="" disabled>
               Examples…
@@ -330,7 +330,7 @@ export function CustomBitfieldView({ handoff }: { handoff?: BitfieldHandoff | nu
               }
               e.target.value = "";
             }}
-            className="h-7 rounded border border-[var(--t-border)] bg-[var(--t-surface-2)] px-2 text-[10px] text-[var(--t-text)]"
+            className="rounded border border-[var(--t-border)] bg-[var(--t-surface-2)] px-2 py-1 text-[10px] text-[var(--t-text)]"
           >
             <option value="" disabled>
               ICD Library ({libraryKeys.length})…
@@ -546,11 +546,11 @@ export function CustomBitfieldView({ handoff }: { handoff?: BitfieldHandoff | nu
               </label>
               <label className="flex items-center gap-1.5">
                 <span className="text-[10px] text-[var(--t-text-muted)]">Bits</span>
-                <select
-                  value={schema.totalBits}
-                  onChange={(e) => commitSchema({ ...schema, totalBits: Number(e.target.value) })}
-                  className="h-7 rounded border border-[var(--t-border)] bg-[var(--t-surface-2)] px-2 text-[var(--t-text)]"
-                >
+                  <select
+                    value={schema.totalBits}
+                    onChange={(e) => commitSchema({ ...schema, totalBits: Number(e.target.value) })}
+                    className="rounded border border-[var(--t-border)] bg-[var(--t-surface-2)] px-2 py-1 text-[var(--t-text)]"
+                  >
                   {[8, 16, 32, 64].map((w) => (
                     <option key={w} value={w}>
                       {w}-bit
@@ -565,7 +565,7 @@ export function CustomBitfieldView({ handoff }: { handoff?: BitfieldHandoff | nu
                   onChange={(e) =>
                     commitSchema({ ...schema, bitOrder: e.target.value as BitfieldOrder })
                   }
-                  className="h-7 rounded border border-[var(--t-border)] bg-[var(--t-surface-2)] px-2 text-[var(--t-text)]"
+                  className="rounded border border-[var(--t-border)] bg-[var(--t-surface-2)] px-2 py-1 text-[var(--t-text)]"
                 >
                   <option value="msb0">MSB0 (bit 0 = MSB)</option>
                   <option value="lsb0">LSB0 (bit 0 = LSB)</option>
@@ -650,7 +650,7 @@ export function CustomBitfieldView({ handoff }: { handoff?: BitfieldHandoff | nu
                             onChange={(e) =>
                               updateField(idx, { type: e.target.value as BitfieldType })
                             }
-                            className="h-6 rounded border border-[var(--t-border)] bg-[var(--t-surface-2)] px-1"
+                            className="rounded border border-[var(--t-border)] bg-[var(--t-surface-2)] px-1.5 py-0.5 text-[11px]"
                           >
                             {(["uint", "int", "bool", "enum", "hex", "float32"] as const).map(
                               (t) => (

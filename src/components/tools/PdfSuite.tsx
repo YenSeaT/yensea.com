@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { ToolGuideModal } from "@/components/tools/ToolGuideModal";
 import {
   WATERMARK_CSS_COLORS,
   buildOutputPdf,
@@ -50,6 +51,7 @@ export function PdfSuite() {
   const [dragOverWorkspace, setDragOverWorkspace] = useState(false);
   const [dragPageIdx, setDragPageIdx] = useState<number | null>(null);
   const [dragTargetIdx, setDragTargetIdx] = useState<number | null>(null);
+  const [showGuide, setShowGuide] = useState(false);
 
   // Watermark live config
   const [watermark, setWatermark] = useState<WatermarkConfig>({
@@ -487,49 +489,58 @@ export function PdfSuite() {
           )}
         </div>
 
-        {pages.length > 0 && (
-          <div className="flex flex-wrap items-center gap-1.5">
-            {history.length > 0 && (
-              <button
-                type="button"
-                onClick={undo}
-                title="Undo last action (Ctrl+Z)"
-                className="rounded-md border border-[var(--t-border)] bg-[var(--t-surface-2)] px-2 py-1 font-mono text-[11px] hover:border-[var(--t-accent)]"
-              >
-                ↶ Undo
-              </button>
-            )}
+        <div className="flex flex-wrap items-center gap-1.5">
+          {pages.length > 0 && (
+            <>
+              {history.length > 0 && (
+                <button
+                  type="button"
+                  onClick={undo}
+                  title="Undo last action (Ctrl+Z)"
+                  className="rounded-md border border-[var(--t-border)] bg-[var(--t-surface-2)] px-2 py-1 font-mono text-[11px] hover:border-[var(--t-accent)]"
+                >
+                  ↶ Undo
+                </button>
+              )}
 
-            <button
-              type="button"
-              disabled={busy}
-              onClick={() => void buildAndAct("preview", false)}
-              className="rounded-md border border-[var(--t-accent)] bg-[var(--t-accent-soft)] px-2.5 py-1 font-mono text-[11px] font-semibold text-[var(--t-accent)] hover:brightness-95 disabled:opacity-50"
-            >
-              Preview Final PDF
-            </button>
-
-            {selectedIds.size > 0 && (
               <button
                 type="button"
                 disabled={busy}
-                onClick={() => void buildAndAct("download", true)}
-                className="rounded-md border border-[var(--t-border)] bg-[var(--t-surface-2)] px-2.5 py-1 font-mono text-[11px] font-medium hover:border-[var(--t-accent)] disabled:opacity-50"
+                onClick={() => void buildAndAct("preview", false)}
+                className="rounded-md border border-[var(--t-accent)] bg-[var(--t-accent-soft)] px-2.5 py-1 font-mono text-[11px] font-semibold text-[var(--t-accent)] hover:brightness-95 disabled:opacity-50"
               >
-                Extract ({selectedIds.size})
+                Preview Final PDF
               </button>
-            )}
 
-            <button
-              type="button"
-              disabled={busy}
-              onClick={() => void buildAndAct("download", false)}
-              className="rounded-md bg-emerald-600 px-3 py-1 font-mono text-[11px] font-semibold text-white hover:bg-emerald-500 disabled:opacity-50"
-            >
-              Download PDF
-            </button>
-          </div>
-        )}
+              {selectedIds.size > 0 && (
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => void buildAndAct("download", true)}
+                  className="rounded-md border border-[var(--t-border)] bg-[var(--t-surface-2)] px-2.5 py-1 font-mono text-[11px] font-medium hover:border-[var(--t-accent)] disabled:opacity-50"
+                >
+                  Extract ({selectedIds.size})
+                </button>
+              )}
+
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => void buildAndAct("download", false)}
+                className="rounded-md bg-emerald-600 px-3 py-1 font-mono text-[11px] font-semibold text-white hover:bg-emerald-500 disabled:opacity-50"
+              >
+                Download PDF
+              </button>
+            </>
+          )}
+          <button
+            type="button"
+            onClick={() => setShowGuide(true)}
+            className="rounded-md border border-[var(--t-accent)] bg-[var(--t-accent-soft)] px-2 py-1 font-mono text-[11px] font-semibold text-[var(--t-accent)] hover:bg-[var(--t-accent)] hover:text-white"
+          >
+            ? Guide
+          </button>
+        </div>
       </div>
 
       {/* Inline Feedback Banner */}
@@ -1038,6 +1049,58 @@ export function PdfSuite() {
           </div>
         </div>
       )}
+
+      <ToolGuideModal
+        open={showGuide}
+        onClose={() => setShowGuide(false)}
+        title="PDF Privacy Suite Guide"
+        subtitle="Merge, split, reorder, rotate, watermark, and preview PDFs 100% locally in browser RAM."
+        overviewColumns={["Feature", "What it does", "Notes"]}
+        overviewRows={[
+          {
+            label: "Merge & Organize",
+            description: "Drop multiple PDFs together, drag thumbnails to reorder, rotate (±90°), duplicate, or delete individual pages.",
+            detail: "Thumbnails render locally via pdf.js Web Worker.",
+          },
+          {
+            label: "Selection & Ranges",
+            description: "Use All, Odd, Even, Invert, or page range syntax (e.g. 1-3, 5) to batch-rotate, delete, or extract pages.",
+            detail: "Extract exports only the currently selected pages.",
+          },
+          {
+            label: "Live Watermark",
+            description: "Add configurable text watermarks (color, opacity, angle, font size, position) with instant preview on every page.",
+            detail: "Stamped directly into the exported PDF using pdf-lib.",
+          },
+          {
+            label: "Preview Before Download",
+            description: "Compiles the real output PDF bytes in RAM and renders lossless PNG previews before you save.",
+            detail: "Verifies exact rotation, page order, and watermark placement.",
+          },
+          {
+            label: "Undo History",
+            description: "Tracks up to 20 page-organization actions (reorder, rotate, duplicate, delete, merge).",
+            detail: "Press Ctrl+Z or click ↶ Undo.",
+          },
+        ]}
+        howToSteps={[
+          "Click + Add PDFs, drag PDF files onto the workspace, or click Sample PDF to test immediately with a 4-page avionics document.",
+          "Drag page cards to reorder them, click thumbnails to select pages, or use Odd / Even / Range selection in the toolbar.",
+          "Switch the right inspector to Watermark to configure confidential stamps and verify placement on the high-resolution page preview.",
+          "Click Preview Final PDF to inspect the exact compiled pages, then click Download PDF or Extract (N).",
+        ]}
+        shortcuts={[
+          { keys: "Ctrl+Z", action: "Undo last page organization action" },
+          { keys: "Esc", action: "Close preview or guide modal" },
+        ]}
+        limitations={[
+          "Does not edit existing PDF body text, run OCR on scanned pages, or add/remove digital cryptographic signatures.",
+          "Password-protected or encrypted PDFs cannot be decrypted or modified — unlock them first in a trusted local viewer.",
+          "Large PDFs (hundreds of high-DPI pages) consume browser RAM during rendering and export; split huge jobs into smaller batches.",
+          "Saving always downloads a new copy — your original source PDF on disk is never overwritten.",
+        ]}
+        tip="Always use Preview Final PDF before sharing confidential documents to verify page rotation, order, and watermark legibility."
+      />
 
       {/* STATUS BAR */}
       <footer className="flex h-6 shrink-0 items-center justify-between border-t border-[var(--t-border)] bg-[var(--t-surface-2)] px-3 font-mono text-[10px] text-[var(--t-text-muted)]">

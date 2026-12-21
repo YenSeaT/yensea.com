@@ -90,7 +90,7 @@ export function UdsDecoderView({
                   setInput(e.target.value);
                 }
               }}
-              className="h-7 rounded border border-[var(--t-border)] bg-[var(--t-surface-2)] px-2 text-[11px]"
+              className="rounded border border-[var(--t-border)] bg-[var(--t-surface-2)] px-2 py-1 text-[11px]"
             >
               <option value="" disabled>
                 Load Preset…

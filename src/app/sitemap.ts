@@ -3,7 +3,7 @@ import type { MetadataRoute } from "next";
 export const dynamic = "force-static";
 
 export default function sitemap(): MetadataRoute.Sitemap {
-  const lastModified = new Date("2026-12-20");
+  const lastModified = new Date("2026-12-21");
   return [
     {
       url: "https://yensea.com/",
@@ -18,13 +18,25 @@ export default function sitemap(): MetadataRoute.Sitemap {
       priority: 0.9,
     },
     {
+      url: "https://yensea.com/tools/diff/",
+      lastModified,
+      changeFrequency: "weekly",
+      priority: 0.9,
+    },
+    {
       url: "https://yensea.com/tools/pdf/",
       lastModified,
       changeFrequency: "monthly",
       priority: 0.8,
     },
     {
-      url: "https://yensea.com/tools/diff/",
+      url: "https://yensea.com/tools/bitscope/",
+      lastModified,
+      changeFrequency: "weekly",
+      priority: 0.9,
+    },
+    {
+      url: "https://yensea.com/tools/mermaid/",
       lastModified,
       changeFrequency: "monthly",
       priority: 0.8,
@@ -32,8 +44,8 @@ export default function sitemap(): MetadataRoute.Sitemap {
     {
       url: "https://yensea.com/tools/aerospace/",
       lastModified,
-      changeFrequency: "monthly",
-      priority: 0.8,
+      changeFrequency: "yearly",
+      priority: 0.3,
     },
   ];
 }

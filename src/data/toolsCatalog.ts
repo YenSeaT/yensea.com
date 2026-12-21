@@ -14,7 +14,7 @@ export interface ToolCatalogItem {
   status: "Flagship" | "Ready";
   tags: string[];
   accentColor: string;
-  icon: "diff" | "pdf" | "aerospace";
+  icon: "diff" | "pdf" | "bitscope" | "mermaid";
   defaultPinned?: boolean;
 }
 
@@ -69,7 +69,7 @@ export const TOOLS_CATALOG: ToolCatalogItem[] = [
     status: "Flagship",
     tags: ["bitscope", "arinc", "429", "can", "canfd", "dbc", "uds", "iso14229", "dtc", "bitfield", "crc", "hex", "avionics", "automotive"],
     accentColor: "#0891b2",
-    icon: "aerospace",
+    icon: "bitscope",
     defaultPinned: true,
   },
   {
@@ -87,7 +87,7 @@ export const TOOLS_CATALOG: ToolCatalogItem[] = [
     status: "Ready",
     tags: ["mermaid", "diagram", "flowchart", "sequence", "state", "architecture", "svg", "png"],
     accentColor: "#7c3aed",
-    icon: "aerospace",
+    icon: "mermaid",
   },
 ];
 

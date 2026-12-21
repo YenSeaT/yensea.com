@@ -94,35 +94,27 @@ html.dark .tools-shell {
   background-image: var(--diff-filler);
 }
 
-/* Crisp theme-matched native dropdowns across all /tools */
-.tools-shell select {
-  color-scheme: light;
-  background-color: var(--t-surface-2);
-  color: var(--t-text);
-  border-color: var(--t-border);
-  padding: 0.25rem 0.5rem;
-  line-height: 1.25;
-  cursor: pointer;
-}
+/* Theme-matched native dropdowns across all /tools.
+   Kept in @layer base so each tool's own Tailwind utility classes always win. */
+@layer base {
+  .tools-shell select {
+    color-scheme: light;
+    color: var(--t-text);
+    cursor: pointer;
+  }
 
-.tools-shell select:hover {
-  border-color: var(--t-accent);
-}
+  html.dark .tools-shell select {
+    color-scheme: dark;
+  }
 
-.tools-shell select:focus {
-  outline: none;
-  border-color: var(--t-accent);
-  box-shadow: 0 0 0 2px var(--t-accent-soft);
-}
+  .tools-shell select:focus-visible {
+    outline: none;
+    border-color: var(--t-accent);
+    box-shadow: 0 0 0 2px var(--t-accent-soft);
+  }
 
-html.dark .tools-shell select {
-  color-scheme: dark;
-  background-color: var(--t-surface-2);
-  color: var(--t-text);
-}
-
-.tools-shell select option {
-  background-color: var(--t-surface);
-  color: var(--t-text);
-  padding: 6px 10px;
+  .tools-shell select option {
+    background-color: var(--t-surface);
+    color: var(--t-text);
+  }
 }

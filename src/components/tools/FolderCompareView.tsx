@@ -806,7 +806,7 @@ export function FolderCompareView({ onOpenFileInDiff, externalDrop }: FolderComp
                 value={compareMode}
                 onChange={(e) => setCompareMode(e.target.value as "fast" | "sha256")}
                 title="Compare mode: Fast (file size) or Accurate (SHA-256 content hash)"
-                className="h-7 rounded border border-[var(--t-border)] bg-[var(--t-surface)] px-2 font-mono text-[10px]"
+                className="rounded border border-[var(--t-border)] bg-[var(--t-surface)] px-2 py-1 font-mono text-[10px]"
               >
                 <option value="sha256">Accurate (SHA-256)</option>
                 <option value="fast">Fast (Size only)</option>

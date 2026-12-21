@@ -8,6 +8,7 @@ import {
   CustomBitfieldView,
   type BitfieldHandoff,
 } from "@/components/tools/bitscope/CustomBitfieldView";
+import { ToolGuideModal } from "@/components/tools/ToolGuideModal";
 
 type BitScopeTab = "arinc429" | "can" | "uds" | "custom";
 
@@ -99,95 +100,57 @@ export function BitScopeStudio() {
       </div>
 
       {/* HELP / GUIDE MODAL */}
-      {showGuide && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          onClick={() => setShowGuide(false)}
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-xs"
-        >
-          <div
-            onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-2xl space-y-4 rounded-2xl border border-[var(--t-border)] bg-[var(--t-surface)] p-5 shadow-2xl"
-          >
-            <div className="flex items-center justify-between border-b border-[var(--t-border-subtle)] pb-2.5">
-              <div>
-                <h2 className="text-sm font-bold text-[var(--t-text)]">
-                  BitScope Guide — Which tab should I use?
-                </h2>
-                <p className="text-[11px] text-[var(--t-text-muted)]">
-                  All decoding runs 100% locally in your browser RAM with zero uploads.
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setShowGuide(false)}
-                className="rounded border border-[var(--t-border)] px-2 py-0.5 font-mono text-xs text-[var(--t-text-muted)] hover:text-[var(--t-text)]"
-              >
-                ×
-              </button>
-            </div>
-
-            <div className="overflow-auto rounded-lg border border-[var(--t-border-subtle)]">
-              <table className="w-full border-collapse text-left text-xs">
-                <thead className="bg-[var(--t-surface-2)] font-mono text-[10px] uppercase text-[var(--t-text-muted)]">
-                  <tr>
-                    <th className="border-b border-[var(--t-border)] px-3 py-2">Tab</th>
-                    <th className="border-b border-[var(--t-border)] px-3 py-2">Use It For</th>
-                    <th className="border-b border-[var(--t-border)] px-3 py-2">Custom Definitions</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-[var(--t-border-subtle)]">
-                  <tr>
-                    <td className="px-3 py-2 font-mono font-bold text-[var(--t-accent)]">ARINC 429</td>
-                    <td className="px-3 py-2 text-[var(--t-text)]">
-                      Standard 32-bit avionics words (octal Label, SDI, SSM, Odd Parity, BNR/BCD/DISC) &amp; batch logs.
-                    </td>
-                    <td className="px-3 py-2 text-[var(--t-text-muted)]">
-                      Import/export A429 ICD (<code>.json</code> / <code>.csv</code>) &amp; named discrete bits.
-                    </td>
-                  </tr>
-                  <tr>
-                    <td className="px-3 py-2 font-mono font-bold text-[var(--t-accent)]">CAN / CAN FD</td>
-                    <td className="px-3 py-2 text-[var(--t-text)]">
-                      8-byte CAN 2.0 &amp; 64-byte CAN FD frames, Intel (LE) / Motorola (BE) signals, byte-by-bit matrix.
-                    </td>
-                    <td className="px-3 py-2 text-[var(--t-text-muted)]">
-                      Import local <code>.dbc</code> files (<code>BO_</code>, <code>SG_</code>, <code>VAL_</code>).
-                    </td>
-                  </tr>
-                  <tr>
-                    <td className="px-3 py-2 font-mono font-bold text-[var(--t-accent)]">UDS (ISO 14229)</td>
-                    <td className="px-3 py-2 text-[var(--t-text)]">
-                      Diagnostic requests, positive (<code>+0x40</code>) &amp; negative (<code>0x7F</code> NRC) responses, DIDs &amp; 3-byte DTCs.
-                    </td>
-                    <td className="px-3 py-2 text-[var(--t-text-muted)]">
-                      Built-in ISO 14229 SID / NRC / DID lookup tables + ISO-TP prefix strip.
-                    </td>
-                  </tr>
-                  <tr>
-                    <td className="px-3 py-2 font-mono font-bold text-[var(--t-accent)]">Bitfields &amp; CRC</td>
-                    <td className="px-3 py-2 text-[var(--t-text)]">
-                      <strong>Anything custom / non-standard:</strong> FPGA/MCU registers, SPI/I2C/UART frames, telemetry packets, or repeating byte streams.
-                    </td>
-                    <td className="px-3 py-2 text-[var(--t-text-muted)]">
-                      Visual Editor, protocol-agnostic <code>.json</code> schema, Saved ICD Library &amp; AI Prompt.
-                    </td>
-                  </tr>
-                </tbody>
-              </table>
-            </div>
-
-            <div className="rounded-lg border border-[var(--t-border-subtle)] bg-[var(--t-surface-2)] px-3 py-2 font-mono text-[11px] text-[var(--t-text-muted)]">
-              <strong className="text-[var(--t-text)]">Tip:</strong> Click{" "}
-              <span className="text-[var(--t-accent)]">Send to Bitfields →</span> on any tab to
-              inspect its raw bytes with a custom schema. Paste multiple frames (e.g. 2 × 8B = 16B)
-              in <strong>Bitfields</strong> and switch to <strong>Repeating Stream</strong> to
-              decode them all at once.
-            </div>
-          </div>
-        </div>
-      )}
+      <ToolGuideModal
+        open={showGuide}
+        onClose={() => setShowGuide(false)}
+        title="BitScope Guide — Which tab should I use?"
+        subtitle="All decoding runs 100% locally in your browser RAM with zero uploads or telemetry."
+        overviewHeading="Protocol Modules"
+        overviewColumns={["Tab", "Use It For", "Custom Definitions"]}
+        overviewRows={[
+          {
+            label: "ARINC 429",
+            description:
+              "Standard 32-bit avionics words (octal Label, SDI, SSM, Odd Parity, BNR/BCD/DISC/MIXED) & batch logs.",
+            detail: "Import/export A429 ICD (.json / .csv), full-word 32→1 field builder & named enums.",
+          },
+          {
+            label: "CAN / CAN FD",
+            description:
+              "8-byte CAN 2.0 & 64-byte CAN FD frames, Intel (LE) / Motorola (BE) signals, byte-by-bit matrix.",
+            detail: "Import local .dbc files (BO_, SG_, VAL_) and live CRC strip.",
+          },
+          {
+            label: "UDS (ISO 14229)",
+            description:
+              "Diagnostic requests, positive (+0x40) & negative (0x7F NRC) responses, DIDs & 3-byte DTCs.",
+            detail: "Built-in ISO 14229 SID / NRC / DID lookup tables + ISO-TP prefix strip.",
+          },
+          {
+            label: "Bitfields & CRC",
+            description:
+              "Anything custom / non-standard: FPGA/MCU registers, SPI/I2C/UART frames, telemetry packets, or repeating byte streams.",
+            detail: "Visual Editor, protocol-agnostic .json schema, Saved ICD Library & AI Prompt.",
+          },
+        ]}
+        howToSteps={[
+          "Pick the matching protocol tab (ARINC 429, CAN / CAN FD, UDS, or Bitfields & CRC) and load a preset or paste raw hex/binary bytes (prefixes like 0x, spaces, commas, and colons are stripped automatically).",
+          "Click individual bits on the 32-bit ruler (ARINC 429) or Byte-by-Bit matrix (CAN / Bitfields) to toggle faults and watch engineering values, hex, and parity/CRC update live.",
+          "For ARINC 429, open Label Dictionary to edit field MSB/length/resolution/offset, add custom labels, import/export .json or .csv ICDs, or click + Define in ICD on any unknown label.",
+          "Use Send to Bitfields → from ARINC, CAN, or UDS to inspect raw payload bytes under a custom JSON schema or repeating multi-frame stream.",
+        ]}
+        shortcuts={[
+          { keys: "Esc", action: "Close this guide dialog" },
+          { keys: "Enter", action: "Apply edited ARINC octal label" },
+        ]}
+        limitations={[
+          "100% offline / client-side only: cannot connect to live CAN/USB hardware adapters, SSH, or serial buses.",
+          "Local .dbc import supports standard BO_, SG_, and VAL_ definitions; multiplexed signals, extended attributes (BA_), and value descriptions beyond VAL_ are not parsed.",
+          "Custom schemas, ICD overrides, and presets are saved in browser localStorage only — clearing browser site data (or clicking Clear Local Data) permanently removes them.",
+          "Large batch captures should be kept under a few thousand frames to maintain snappy browser memory performance.",
+        ]}
+        tip="Click Send to Bitfields → on any tab to inspect its raw bytes with a custom schema. Paste multiple frames (e.g. 2 × 8B = 16B) in Bitfields and switch to Repeating Stream to decode them all at once."
+      />
     </div>
   );
 }
