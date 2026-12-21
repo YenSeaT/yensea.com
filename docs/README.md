@@ -18,7 +18,7 @@ This folder provides traceable engineering documentation for **yensea.com** — 
 | `/tools/diff/` | **Diff Studio** — 8-mode offline file, folder, ZIP, spreadsheet, HTML, image, document & hex diff |
 | `/tools/pdf/` | **PDF Privacy Suite** — Local PDF merge, reorder, rotate, extract, watermark & PNG preview |
 | `/tools/bitscope/` | **BitScope** — ARINC 429, CAN / CAN FD, UDS (ISO 14229), Custom Bitfields & CRC |
-| `/tools/mermaid/` | **Mermaid Studio** — Local diagram-as-code editor with theme sync & SVG/PNG `1×/2×/4×` export |
+| `/tools/mermaid/` | **Draw Studio** — draw.io-style visual editor synced with Mermaid, PlantUML (`.puml`), colors, text alignment & `.drawio`/SVG/PNG export |
 | `/tools/aerospace/` | Legacy route notice linking cleanly to `/tools/bitscope/` and `/tools/mermaid/` |
 
 ## Documentation Index

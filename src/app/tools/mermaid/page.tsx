@@ -2,9 +2,9 @@ import type { Metadata } from "next";
 import { MermaidStudio } from "@/components/tools/MermaidStudio";
 
 export const metadata: Metadata = {
-  title: "Mermaid Diagram Studio | Yensea Tools",
+  title: "Draw Studio (Visual · Mermaid · PlantUML) | Yensea Tools",
   description:
-    "Local offline Mermaid architecture diagram editor with live theme sync, zoom, aerospace templates, and crisp SVG/PNG export.",
+    "Offline draw.io-style visual diagram studio with colors, text alignment, live Mermaid & PlantUML (.puml) sync, and .drawio / SVG / PNG export.",
   alternates: {
     canonical: "https://yensea.com/tools/mermaid/",
   },

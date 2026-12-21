@@ -44,6 +44,14 @@ import {
 } from "../src/lib/bitscope/customBitfield.ts";
 import { createSamplePdfBytes, parsePageRangeSelection } from "../src/lib/pdfEngine.ts";
 import { classifyDroppedMode } from "../src/lib/smartDrop.ts";
+import {
+  autoLayoutGraph,
+  exportToDrawIoXml,
+  parseMermaidFlowchart,
+  parsePlantUml,
+  serializeToMermaid,
+  serializeToPlantUml,
+} from "../src/lib/diagramStudio.ts";
 
 const DEFAULT_DIFF_OPTS = {
   ignoreWhitespace: false,
@@ -296,6 +304,108 @@ describe("PDF Engine & Smart Drop (REQ-PDF-01, REQ-PDF-03, REQ-DIFF-10)", () => 
       "3way"
     );
     assert.equal(classifyDroppedMode({ folders: [], files: [{ name: "a.json" }, { name: "b.json" }] }), "text");
+  });
+});
+
+describe("Draw Studio Engine (Visual · Mermaid · PlantUML · draw.io)", () => {
+  it("parses and round-trips Mermaid flowchart with colors, alignment, bold, and dashed stroke", () => {
+    const input = `flowchart LR
+  A["Sensor"] -->|"ARINC 429"| B{"Check"}
+  style A fill:#e0f2fe,stroke:#0284c7,stroke-width:2px,stroke-dasharray:5 5,color:#0c4a6e,font-weight:bold,font-size:14px
+  %% yensea-align: A=left`;
+    const graph = parseMermaidFlowchart(input);
+    assert.ok(graph, "expected parsed flowchart");
+    assert.equal(graph.direction, "LR");
+    assert.equal(graph.nodes.length, 2);
+    assert.equal(graph.edges.length, 1);
+    const nodeA = graph.nodes.find((n) => n.id === "A");
+    assert.ok(nodeA);
+    assert.equal(nodeA.fill, "#e0f2fe");
+    assert.equal(nodeA.stroke, "#0284c7");
+    assert.equal(nodeA.strokeWidth, 2);
+    assert.equal(nodeA.strokeStyle, "dashed");
+    assert.equal(nodeA.textColor, "#0c4a6e");
+    assert.equal(nodeA.fontWeight, "bold");
+    assert.equal(nodeA.fontSize, 14);
+    assert.equal(nodeA.textAlign, "left");
+
+    const out = serializeToMermaid(graph);
+    assert.match(out, /flowchart LR/);
+    assert.match(out, /fill:#e0f2fe/);
+    assert.match(out, /yensea-align: A=left/);
+  });
+
+  it("serializes PlantUML (.puml) and .drawio XML with colors and alignment", () => {
+    const graph = autoLayoutGraph({
+      direction: "LR",
+      nodes: [
+        {
+          id: "N1",
+          label: "Avionics",
+          shape: "rounded",
+          x: 60,
+          y: 60,
+          width: 160,
+          height: 60,
+          fill: "#fef3c7",
+          stroke: "#d97706",
+          textColor: "#78350f",
+          textAlign: "left",
+          fontWeight: "bold",
+          fontSize: 14,
+        },
+        {
+          id: "N2",
+          label: "Store",
+          shape: "cylinder",
+          x: 300,
+          y: 60,
+          width: 160,
+          height: 60,
+        },
+      ],
+      edges: [
+        {
+          id: "e1",
+          from: "N1",
+          to: "N2",
+          label: "bus",
+          arrow: "arrow",
+          lineStyle: "dashed",
+          color: "#d97706",
+        },
+      ],
+    });
+
+    const puml = serializeToPlantUml(graph);
+    assert.match(puml, /^@startuml/);
+    assert.match(puml, /@enduml$/);
+    assert.match(puml, /database "Store" as N2/);
+    assert.match(puml, /#fef3c7;line:#d97706/);
+    assert.match(puml, /<b>/);
+    assert.match(puml, /<size:14>/);
+    assert.match(puml, /left to right direction/);
+
+    const roundTrip = parsePlantUml(puml);
+    assert.ok(roundTrip, "expected PlantUML round-trip graph");
+    assert.equal(roundTrip.nodes.length, 2);
+    assert.equal(roundTrip.edges.length, 1);
+    const rtN1 = roundTrip.nodes.find((n) => n.id === "N1");
+    assert.equal(rtN1?.fill, "#fef3c7");
+    assert.equal(rtN1?.fontWeight, "bold");
+    assert.equal(rtN1?.textAlign, "left");
+
+    const drawio = exportToDrawIoXml(graph);
+    assert.match(drawio, /<mxfile host="yensea\.com"/);
+    assert.match(drawio, /fillColor=#fef3c7/);
+    assert.match(drawio, /align=left/);
+    assert.match(drawio, /fontStyle=1/);
+    assert.match(drawio, /shape=cylinder3/);
+  });
+
+  it("returns null for non-flowchart Mermaid so sequence/state stay untouched", () => {
+    assert.equal(parseMermaidFlowchart("sequenceDiagram\n  A->>B: hi"), null);
+    assert.equal(parseMermaidFlowchart("stateDiagram-v2\n  [*] --> INIT"), null);
   });
 });
 
