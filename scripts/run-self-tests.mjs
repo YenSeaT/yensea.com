@@ -382,7 +382,7 @@ describe("Draw Studio Engine (Visual · Mermaid · PlantUML · draw.io)", () => 
     assert.match(puml, /^@startuml/);
     assert.match(puml, /@enduml$/);
     assert.match(puml, /database "Store" as N2/);
-    assert.match(puml, /#fef3c7;line:#d97706/);
+    assert.match(puml, /#fef3c7;line:d97706;text:78350f/);
     assert.match(puml, /<b>/);
     assert.match(puml, /<size:14>/);
     assert.match(puml, /left to right direction/);

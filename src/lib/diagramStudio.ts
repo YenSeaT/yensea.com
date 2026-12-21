@@ -276,17 +276,16 @@ export function serializeToPlantUml(graph: DiagramGraph): string {
     if (node.fontWeight === "bold") {
       label = `<b>${label}</b>`;
     }
-    if (node.textColor) {
-      label = `<color:${node.textColor}>${label}</color>`;
-    }
+    const stripHash = (hex: string) => hex.replace(/^#/, "");
     const styleTokens: string[] = [];
-    if (node.fill) styleTokens.push(node.fill);
-    if (node.stroke) styleTokens.push(`line:${node.stroke}`);
+    if (node.fill) styleTokens.push(stripHash(node.fill));
+    if (node.stroke) styleTokens.push(`line:${stripHash(node.stroke)}`);
+    if (node.textColor) styleTokens.push(`text:${stripHash(node.textColor)}`);
     if (node.strokeStyle === "dashed") styleTokens.push("line.dashed");
     if (node.strokeWidth && node.strokeWidth > 1) {
       styleTokens.push("line.bold");
     }
-    const styleSuffix = styleTokens.length > 0 ? ` ${styleTokens.join(";")}` : "";
+    const styleSuffix = styleTokens.length > 0 ? ` #${styleTokens.join(";")}` : "";
     lines.push(`${kw} "${label}" as ${node.id}${styleSuffix}`);
   }
 
@@ -868,10 +867,17 @@ export function parsePlantUml(
       if (defaultAlign && !prevNodes.get(id)?.textAlign) node.textAlign = defaultAlign;
 
       if (styleStr) {
-        for (const tok of styleStr.split(";")) {
-          if (/^#[0-9a-fA-F]{3,8}$/.test(tok)) node.fill = tok;
-          else if (/^line:#[0-9a-fA-F]{3,8}$/i.test(tok)) node.stroke = tok.slice(5);
-          else if (/^line\.dashed$/i.test(tok)) node.strokeStyle = "dashed";
+        const cleaned = styleStr.replace(/^#/, "");
+        for (const tok of cleaned.split(";")) {
+          if (/^[0-9a-fA-F]{3,8}$/.test(tok)) node.fill = `#${tok}`;
+          else if (/^#[0-9a-fA-F]{3,8}$/.test(tok)) node.fill = tok;
+          else if (/^back:#?[0-9a-fA-F]{3,8}$/i.test(tok)) {
+            node.fill = `#${tok.slice(5).replace(/^#/, "")}`;
+          } else if (/^line:#?[0-9a-fA-F]{3,8}$/i.test(tok)) {
+            node.stroke = `#${tok.slice(5).replace(/^#/, "")}`;
+          } else if (/^text:#?[0-9a-fA-F]{3,8}$/i.test(tok)) {
+            node.textColor = `#${tok.slice(5).replace(/^#/, "")}`;
+          } else if (/^line\.dashed$/i.test(tok)) node.strokeStyle = "dashed";
           else if (/^line\.bold$/i.test(tok)) node.strokeWidth = 2;
         }
       }
