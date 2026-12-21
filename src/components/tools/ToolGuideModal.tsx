@@ -13,6 +13,13 @@ export interface ToolGuideShortcut {
   action: string;
 }
 
+export interface ToolGuideComparisonTable {
+  heading: string;
+  description?: string;
+  columns: string[];
+  rows: string[][];
+}
+
 export interface ToolGuideModalProps {
   open: boolean;
   onClose: () => void;
@@ -21,6 +28,7 @@ export interface ToolGuideModalProps {
   overviewHeading?: string;
   overviewColumns?: [string, string, string?];
   overviewRows: ToolGuideOverviewRow[];
+  comparisonTable?: ToolGuideComparisonTable;
   howToSteps: string[];
   shortcuts?: ToolGuideShortcut[];
   limitations: string[];
@@ -35,6 +43,7 @@ export function ToolGuideModal({
   overviewHeading = "Features & Modes",
   overviewColumns = ["Feature", "What it does", "Notes"],
   overviewRows,
+  comparisonTable,
   howToSteps,
   shortcuts,
   limitations,
@@ -65,7 +74,9 @@ export function ToolGuideModal({
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="flex max-h-[88vh] w-full max-w-3xl flex-col overflow-hidden rounded-2xl border border-[var(--t-border)] bg-[var(--t-surface)] shadow-2xl"
+        className={`flex max-h-[88vh] w-full flex-col overflow-hidden rounded-2xl border border-[var(--t-border)] bg-[var(--t-surface)] shadow-2xl ${
+          comparisonTable ? "max-w-4xl" : "max-w-3xl"
+        }`}
       >
         {/* Header */}
         <div className="flex shrink-0 items-start justify-between gap-3 border-b border-[var(--t-border-subtle)] px-5 py-3.5">
@@ -127,6 +138,56 @@ export function ToolGuideModal({
               </table>
             </div>
           </section>
+
+          {/* Optional Feature Correlation / Comparison Table */}
+          {comparisonTable && (
+            <section className="space-y-1.5">
+              <div>
+                <h3 className="font-mono text-[10px] font-bold uppercase tracking-wider text-[var(--t-text-muted)]">
+                  {comparisonTable.heading}
+                </h3>
+                {comparisonTable.description && (
+                  <p className="mt-0.5 text-[11px] text-[var(--t-text-muted)]">
+                    {comparisonTable.description}
+                  </p>
+                )}
+              </div>
+              <div className="overflow-auto rounded-lg border border-[var(--t-border-subtle)]">
+                <table className="w-full border-collapse text-left text-[11px]">
+                  <thead className="bg-[var(--t-surface-2)] font-mono text-[10px] uppercase text-[var(--t-text-muted)]">
+                    <tr>
+                      {comparisonTable.columns.map((col) => (
+                        <th
+                          key={col}
+                          className="border-b border-[var(--t-border)] px-2.5 py-2 whitespace-nowrap"
+                        >
+                          {col}
+                        </th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[var(--t-border-subtle)]">
+                    {comparisonTable.rows.map((cells, rIdx) => (
+                      <tr key={rIdx}>
+                        {cells.map((cell, cIdx) => (
+                          <td
+                            key={cIdx}
+                            className={`px-2.5 py-1.5 align-top ${
+                              cIdx === 0
+                                ? "font-mono font-semibold text-[var(--t-text)] whitespace-nowrap"
+                                : "text-[var(--t-text-muted)]"
+                            }`}
+                          >
+                            {cell}
+                          </td>
+                        ))}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </section>
+          )}
 
           {/* How To Use */}
           <section className="space-y-1.5">

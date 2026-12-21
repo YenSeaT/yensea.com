@@ -740,6 +740,90 @@ export function MermaidStudio() {
             detail: "Supports optional Transparent background.",
           },
         ]}
+        comparisonTable={{
+          heading: "Industry-Tool Format Correlation Matrix",
+          description:
+            "Exact fidelity comparison when opening Draw Studio exports in desktop draw.io, GitHub / mermaid.live, and plantuml.com.",
+          columns: [
+            "Feature",
+            "Canvas / SVG / PNG",
+            ".drawio XML",
+            "Mermaid (.mmd)",
+            "PlantUML (.puml)",
+          ],
+          rows: [
+            [
+              "Nodes, shapes & labels",
+              "✅ Exact (8 shapes)",
+              "✅ Exact (native shapes)",
+              "✅ Exact",
+              "✅ Mapped (rectangle, database, usecase, hexagon, card, component)",
+            ],
+            [
+              "Arrows & edge labels",
+              "✅ Exact",
+              "✅ Exact",
+              "✅ Exact",
+              "✅ Exact",
+            ],
+            [
+              "Fill, border & text colors",
+              "✅ Exact",
+              "✅ Exact",
+              "✅ Exact (style / linkStyle)",
+              "✅ Exact (#fill;line:HEX;text:HEX)",
+            ],
+            [
+              "Dashed border & arrows",
+              "✅ Exact",
+              "✅ Exact (dashed=1)",
+              "✅ Exact (stroke-dasharray, -.->)",
+              "✅ Exact (line.dashed, .[dashed].>)",
+            ],
+            [
+              "Border width (1–3px)",
+              "✅ Exact",
+              "✅ Exact (strokeWidth=)",
+              "✅ Exact (stroke-width)",
+              "⚠️ >1px maps to line.bold (2px)",
+            ],
+            [
+              "Bold text & font size",
+              "✅ Exact",
+              "✅ Exact (fontStyle=1, fontSize=)",
+              "✅ Exact (font-weight, font-size)",
+              "✅ Exact (<b>, <size:N>)",
+            ],
+            [
+              "Direction (LR/TB/RL/BT)",
+              "✅ Exact",
+              "✅ Exact",
+              "✅ Exact",
+              "⚠️ LR / TB only (RL/BT map to LR/TB)",
+            ],
+            [
+              "Per-node text align (L/C/R)",
+              "✅ Exact",
+              "✅ Exact (align=)",
+              "⚠️ Saved in %% yensea-align: only (strict mode strips HTML)",
+              "⚠️ Global skinparam defaultTextAlignment only",
+            ],
+            [
+              "Manual (x, y) positions",
+              "✅ Exact",
+              "✅ Exact (mxGeometry)",
+              "❌ Auto-layout externally (%% yensea-pos: restores here only)",
+              "❌ Auto-layout externally (' yensea-pos: restores here only)",
+            ],
+            [
+              "Sequence / State / Gantt",
+              "Code + Preview (Mermaid)",
+              "N/A (flowchart export)",
+              "✅ Full native Mermaid engine",
+              "❌ Flowchart/component subset only (no offline Java/Graphviz)",
+            ],
+          ],
+        }}
         howToSteps={[
           "Start in Split mode with a flowchart template, or click any shape in the left palette to add it to the canvas.",
           "Drag shapes to reposition (grid snap keeps things crisp); hover a shape and drag a blue dot onto another shape to connect an arrow.",
