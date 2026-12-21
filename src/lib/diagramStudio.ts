@@ -136,6 +136,17 @@ function formatMermaidConnector(edge: DiagramEdge): string {
   return `${arrowStr}|"${escapeMermaidLabel(edge.label!.trim())}"|`;
 }
 
+export function hasCustomLayout(graph: DiagramGraph): boolean {
+  if (graph.nodes.length === 0) return false;
+  const auto = autoLayoutGraph(graph);
+  const autoMap = new Map(auto.nodes.map((n) => [n.id, n]));
+  return graph.nodes.some((n) => {
+    const a = autoMap.get(n.id);
+    if (!a) return false;
+    return Math.abs(n.x - a.x) > 4 || Math.abs(n.y - a.y) > 4;
+  });
+}
+
 /**
  * Serializes a DiagramGraph into clean, strict-mode-safe Mermaid flowchart syntax.
  * Colors, border widths, dash styles, bold, and font size emit standard `style` / `linkStyle`.
@@ -192,12 +203,16 @@ export function serializeToMermaid(graph: DiagramGraph): string {
     }
   });
 
-  // Preserve text alignment & visual hints safely in a Mermaid comment
+  // Preserve text alignment & manual positions safely in Mermaid comments
   const alignPairs = graph.nodes
     .filter((n) => n.textAlign && n.textAlign !== "center")
     .map((n) => `${n.id}=${n.textAlign}`);
   if (alignPairs.length > 0) {
     lines.push(`  %% yensea-align: ${alignPairs.join(", ")}`);
+  }
+  if (hasCustomLayout(graph)) {
+    const posPairs = graph.nodes.map((n) => `${n.id}=${Math.round(n.x)},${Math.round(n.y)}`);
+    lines.push(`  %% yensea-pos: ${posPairs.join("; ")}`);
   }
 
   return lines.join("\n");
@@ -292,6 +307,11 @@ export function serializeToPlantUml(graph: DiagramGraph): string {
 
     const labelPart = edge.label?.trim() ? ` : ${escapePlantUmlText(edge.label.trim())}` : "";
     lines.push(`${edge.from} ${connector} ${edge.to}${labelPart}`);
+  }
+
+  if (hasCustomLayout(graph)) {
+    const posPairs = graph.nodes.map((n) => `${n.id}=${Math.round(n.x)},${Math.round(n.y)}`);
+    lines.push(`' yensea-pos: ${posPairs.join("; ")}`);
   }
 
   lines.push("@enduml");
@@ -530,6 +550,7 @@ export function parseMermaidFlowchart(
   const edges: DiagramEdge[] = [];
   const styleMap = new Map<string, Partial<DiagramNode>>();
   const alignMap = new Map<string, TextAlign>();
+  const posMap = new Map<string, { x: number; y: number }>();
   const edgeStyleMap = new Map<number, { color?: string; thick?: boolean }>();
 
   const prevNodes = new Map<string, DiagramNode>();
@@ -560,13 +581,25 @@ export function parseMermaidFlowchart(
     const line = rawLine.trim();
     if (!line) continue;
 
-    // Preserve alignment comment metadata
+    // Preserve alignment & manual position comment metadata
     const alignComment = line.match(/^%%\s*yensea-align:\s*(.+)$/i);
     if (alignComment) {
       for (const pair of alignComment[1].split(",")) {
         const [id, align] = pair.split("=").map((s) => s.trim());
         if (id && (align === "left" || align === "center" || align === "right")) {
           alignMap.set(id, align);
+        }
+      }
+      continue;
+    }
+    const posComment = line.match(/^%%\s*yensea-pos:\s*(.+)$/i);
+    if (posComment) {
+      for (const pair of posComment[1].split(";")) {
+        const [id, coords] = pair.split("=").map((s) => s.trim());
+        if (!id || !coords) continue;
+        const [xs, ys] = coords.split(",").map((s) => parseInt(s.trim(), 10));
+        if (Number.isFinite(xs) && Number.isFinite(ys)) {
+          posMap.set(id, { x: xs, y: ys });
         }
       }
       continue;
@@ -680,12 +713,17 @@ export function parseMermaidFlowchart(
 
   if (!direction) return null;
 
-  // Apply styles & alignment hints
+  // Apply styles, alignment hints & saved manual positions
   for (const [id, node] of nodeMap.entries()) {
     const patch = styleMap.get(id);
     if (patch) Object.assign(node, patch);
     const align = alignMap.get(id);
     if (align) node.textAlign = align;
+    const savedPos = posMap.get(id);
+    if (savedPos) {
+      node.x = savedPos.x;
+      node.y = savedPos.y;
+    }
   }
   edges.forEach((edge, idx) => {
     const st = edgeStyleMap.get(idx);
@@ -697,7 +735,9 @@ export function parseMermaidFlowchart(
   const graph: DiagramGraph = { direction, nodes, edges };
 
   // Auto-layout if any node lacks coordinates (e.g., fresh load or new node typed in code)
-  const needsLayout = nodes.some((n) => !prevNodes.has(n.id) || (n.x === 0 && n.y === 0));
+  const needsLayout = nodes.some(
+    (n) => !posMap.has(n.id) && (!prevNodes.has(n.id) || (n.x === 0 && n.y === 0))
+  );
   return needsLayout ? autoLayoutGraph(graph) : graph;
 }
 
@@ -732,6 +772,7 @@ export function parsePlantUml(
   let defaultAlign: TextAlign | undefined;
 
   const nodeMap = new Map<string, DiagramNode>();
+  const posMap = new Map<string, { x: number; y: number }>();
   const edges: DiagramEdge[] = [];
   const prevNodes = new Map<string, DiagramNode>();
   prevGraph?.nodes.forEach((n) => prevNodes.set(n.id, n));
@@ -760,7 +801,20 @@ export function parsePlantUml(
 
   for (const raw of lines) {
     const line = raw.trim();
-    if (!line || line.startsWith("'") || /^@(startuml|enduml)\b/i.test(line)) continue;
+    if (!line || /^@(startuml|enduml)\b/i.test(line)) continue;
+    const posComment = line.match(/^'\s*yensea-pos:\s*(.+)$/i);
+    if (posComment) {
+      for (const pair of posComment[1].split(";")) {
+        const [id, coords] = pair.split("=").map((s) => s.trim());
+        if (!id || !coords) continue;
+        const [xs, ys] = coords.split(",").map((s) => parseInt(s.trim(), 10));
+        if (Number.isFinite(xs) && Number.isFinite(ys)) {
+          posMap.set(id, { x: xs, y: ys });
+        }
+      }
+      continue;
+    }
+    if (line.startsWith("'")) continue;
 
     if (/^left\s+to\s+right\s+direction/i.test(line)) {
       direction = "LR";
@@ -864,9 +918,18 @@ export function parsePlantUml(
     }
   }
 
+  for (const [id, node] of nodeMap.entries()) {
+    const savedPos = posMap.get(id);
+    if (savedPos) {
+      node.x = savedPos.x;
+      node.y = savedPos.y;
+    }
+  }
   const nodes = Array.from(nodeMap.values());
   if (nodes.length === 0) return null;
   const graph: DiagramGraph = { direction, nodes, edges };
-  const needsLayout = nodes.some((n) => !prevNodes.has(n.id) || (n.x === 0 && n.y === 0));
+  const needsLayout = nodes.some(
+    (n) => !posMap.has(n.id) && (!prevNodes.has(n.id) || (n.x === 0 && n.y === 0))
+  );
   return needsLayout ? autoLayoutGraph(graph) : graph;
 }

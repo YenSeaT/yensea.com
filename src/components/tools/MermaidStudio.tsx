@@ -5,7 +5,9 @@ import mermaid from "mermaid";
 import { DiagramCanvas } from "@/components/tools/DiagramCanvas";
 import { ToolGuideModal } from "@/components/tools/ToolGuideModal";
 import {
+  autoLayoutGraph,
   exportToDrawIoXml,
+  hasCustomLayout,
   parseMermaidFlowchart,
   parsePlantUml,
   serializeToMermaid,
@@ -113,6 +115,7 @@ export function MermaidStudio() {
   const selectedTemplate = MERMAID_TEMPLATES.find((t) => t.code === code)?.id ?? "";
   const isVisualSupported = graph !== null;
   const effectiveView: ViewMode = isVisualSupported ? viewMode : "code";
+  const layoutDiverged = graph ? hasCustomLayout(graph) : false;
 
   // Persist draft locally
   useEffect(() => {
@@ -604,6 +607,48 @@ export function MermaidStudio() {
             {codeSyntax === "mermaid" && error && (
               <div className="shrink-0 border-t border-red-500/30 bg-red-500/10 px-3 py-2 font-mono text-[11px] text-red-500">
                 {error}
+              </div>
+            )}
+
+            {/* AUTO-SHOWN ACTUAL CODE OUTPUT PANE (LEFT BOTTOM IN SPLIT MODE) */}
+            {effectiveView === "split" && (
+              <div className="flex h-[40%] min-h-[160px] shrink-0 flex-col border-t border-[var(--t-border)] bg-[var(--t-bg)]">
+                <div className="flex h-7 shrink-0 items-center justify-between gap-2 border-b border-[var(--t-border-subtle)] bg-[var(--t-surface-2)] px-2.5 font-mono text-[10px]">
+                  <span className="truncate font-semibold uppercase text-[var(--t-text)]">
+                    Actual Code Output
+                  </span>
+                  <div className="flex shrink-0 items-center gap-1.5">
+                    {layoutDiverged ? (
+                      <>
+                        <span
+                          title="Custom dragged positions export to .drawio, .svg, and .png only. External Mermaid / PlantUML auto-layout."
+                          className="rounded border border-amber-500/40 bg-amber-500/10 px-1.5 py-0.5 text-[9px] font-semibold text-amber-600 dark:text-amber-400"
+                        >
+                          Auto-layout differs
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (graph) updateGraph(autoLayoutGraph(graph));
+                          }}
+                          className="rounded border border-[var(--t-border)] bg-[var(--t-surface)] px-1.5 py-0.5 text-[9px] text-[var(--t-text)] hover:border-[var(--t-accent)]"
+                        >
+                          Snap to Auto
+                        </button>
+                      </>
+                    ) : (
+                      <span className="text-[9px] text-emerald-600 dark:text-emerald-400">
+                        Matches code
+                      </span>
+                    )}
+                  </div>
+                </div>
+                <div className="flex min-h-0 flex-1 items-center justify-center overflow-auto p-2.5">
+                  <div
+                    className="max-w-full [&_svg]:max-h-full [&_svg]:max-w-full [&_svg]:h-auto"
+                    dangerouslySetInnerHTML={{ __html: svgOutput }}
+                  />
+                </div>
               </div>
             )}
           </div>

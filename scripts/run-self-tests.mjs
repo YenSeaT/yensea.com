@@ -47,6 +47,7 @@ import { classifyDroppedMode } from "../src/lib/smartDrop.ts";
 import {
   autoLayoutGraph,
   exportToDrawIoXml,
+  hasCustomLayout,
   parseMermaidFlowchart,
   parsePlantUml,
   serializeToMermaid,
@@ -406,6 +407,28 @@ describe("Draw Studio Engine (Visual · Mermaid · PlantUML · draw.io)", () => 
   it("returns null for non-flowchart Mermaid so sequence/state stay untouched", () => {
     assert.equal(parseMermaidFlowchart("sequenceDiagram\n  A->>B: hi"), null);
     assert.equal(parseMermaidFlowchart("stateDiagram-v2\n  [*] --> INIT"), null);
+  });
+
+  it("persists custom dragged positions safely via yensea-pos comments in Mermaid & PlantUML", () => {
+    const base = parseMermaidFlowchart("flowchart LR\n  A[Start] --> B[End]");
+    assert.ok(base);
+    assert.equal(hasCustomLayout(base), false);
+
+    const moved = {
+      ...base,
+      nodes: base.nodes.map((n) => (n.id === "B" ? { ...n, x: 40, y: 200 } : n)),
+    };
+    assert.equal(hasCustomLayout(moved), true);
+
+    const mmd = serializeToMermaid(moved);
+    assert.match(mmd, /%% yensea-pos: .*B=40,200/);
+    const reloadedMmd = parseMermaidFlowchart(mmd);
+    assert.equal(reloadedMmd?.nodes.find((n) => n.id === "B")?.y, 200);
+
+    const puml = serializeToPlantUml(moved);
+    assert.match(puml, /' yensea-pos: .*B=40,200/);
+    const reloadedPuml = parsePlantUml(puml);
+    assert.equal(reloadedPuml?.nodes.find((n) => n.id === "B")?.y, 200);
   });
 });
 
