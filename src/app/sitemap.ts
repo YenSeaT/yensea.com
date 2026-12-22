@@ -42,6 +42,12 @@ export default function sitemap(): MetadataRoute.Sitemap {
       priority: 0.8,
     },
     {
+      url: "https://yensea.com/tools/data/",
+      lastModified,
+      changeFrequency: "weekly",
+      priority: 0.9,
+    },
+    {
       url: "https://yensea.com/tools/aerospace/",
       lastModified,
       changeFrequency: "yearly",

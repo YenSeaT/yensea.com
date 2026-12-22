@@ -1,4 +1,4 @@
-export type ToolCategory = "Comparison" | "Documents" | "Aerospace" | "Diagrams";
+export type ToolCategory = "Comparison" | "Documents" | "Aerospace" | "Diagrams" | "Data";
 
 export interface ToolCatalogItem {
   id: string;
@@ -14,7 +14,7 @@ export interface ToolCatalogItem {
   status: "Flagship" | "Ready";
   tags: string[];
   accentColor: string;
-  icon: "diff" | "pdf" | "bitscope" | "mermaid";
+  icon: "diff" | "pdf" | "bitscope" | "mermaid" | "data";
   defaultPinned?: boolean;
 }
 
@@ -89,6 +89,24 @@ export const TOOLS_CATALOG: ToolCatalogItem[] = [
     accentColor: "#7c3aed",
     icon: "mermaid",
   },
+  {
+    id: "data-workbench",
+    href: "/tools/data",
+    shortName: "Data & Regex",
+    name: "Data & Regex Workbench (JSON · XML · CSV · JWT)",
+    category: "Data",
+    summary: "Offline JSON/XML/CSV formatter & query, regex101-style lab, JWT/Base64/Hex/Hash & transform pipeline.",
+    description:
+      "Validate, sort, and query JSON/XML/CSV locally; test regex with a 1.5s Web Worker ReDoS guard, named groups, Replace & snippets; decode Base64/URL/Hex/JWT (HS256 verify), SHA hashes, and chain transforms in RAM.",
+    replaces: "regex101 / jwt.io / CyberChef",
+    engine: "Native RegExp Worker + Web Crypto + SheetJS",
+    privacy: "Zero Upload · Local RAM",
+    status: "Flagship",
+    tags: ["json", "xml", "csv", "regex", "jwt", "base64", "url", "hex", "hash", "sha256", "timestamp", "pipeline", "formatter", "query"],
+    accentColor: "#059669",
+    icon: "data",
+    defaultPinned: true,
+  },
 ];
 
 export const TOOL_CATEGORIES: ("All" | ToolCategory)[] = [
@@ -97,4 +115,5 @@ export const TOOL_CATEGORIES: ("All" | ToolCategory)[] = [
   "Documents",
   "Aerospace",
   "Diagrams",
+  "Data",
 ];

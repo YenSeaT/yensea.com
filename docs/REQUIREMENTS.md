@@ -68,6 +68,17 @@ Every requirement has a stable ID mapped to automated self-tests, interactive br
 | `REQ-MERM-04` | Exports SVG (`Copy SVG` / `SVG ↓`) and high-DPI PNG (`1×`/`2×`/`4×`) with optional transparent background. |
 | `REQ-MERM-05` | Syntax errors display cleanly in an inline error bar below the editor without crashing the page. |
 
+## 6b. Data & Regex Workbench (`/tools/data/`) (`REQ-DATA-*`)
+
+| ID | Requirement |
+| --- | --- |
+| `REQ-DATA-01` | All 4 tabs (`Structured Data`, `Regex Lab`, `Encode / JWT`, `Pipeline`) remain mounted so user state persists across tab switches, with a persistent `? Guide` modal and `Clear Local Data` button. |
+| `REQ-DATA-02` | **Structured Data** auto-detects and validates `JSON`, `XML`, and `CSV` locally (pinpointing syntax errors without clearing input), supports Format/Minify/Sort Keys, `Code`, `Tree`, and `Table` views, lightweight JSON path / XML XPath / CSV filter queries, conversions (`JSON ↔ CSV/XLSX`, `JSON ↔ XML`, Escape/Unescape), and local file drop. |
+| `REQ-DATA-03` | **Regex Lab** runs JS `RegExp` matching inside a timeout-guarded Web Worker (1.5s ReDoS protection) with flags (`g/i/m/s/u/d`), color-coded match highlights (capped for DOM perf), capture/named group table, live Replace & Extract-Matches-Only modes, plain-English pattern breakdown, engineering presets, and JS/Python/PowerShell/ripgrep snippet export. |
+| `REQ-DATA-04` | **Encode / JWT** provides offline UTF-8-safe Base64/Base64URL, URL, Hex/ASCII/Binary (reusing BitScope byte sanitizer), HTML entity & JSON/Unicode escape converters, **JWT Inspector** with human-readable `iat`/`nbf`/`exp` expiry status and Web Crypto `HS256`/`HS384`/`HS512` verification, Epoch/ISO-8601 timestamp converter, and Web Crypto SHA-1/256/384/512 hashing (text or local file). |
+| `REQ-DATA-05` | **Pipeline** chains sequential client-side transforms (e.g., `Trim` → `URL Decode` → `Base64 Decode` → `JSON Pretty`) with step-by-step intermediate preview and error reporting. |
+| `REQ-DATA-06` | Zero network/upload guarantee: all parsing, regex execution, crypto verification, hashing, and conversions execute strictly in browser RAM with zero `fetch`/XHR calls or external CDN dependencies. Supports safe local handoff (`Send Hex to BitScope`). |
+
 ## 7. Security, Privacy & Static Assets (`REQ-SEC-*`)
 
 | ID | Requirement |

@@ -53,6 +53,39 @@ import {
   serializeToMermaid,
   serializeToPlantUml,
 } from "../src/lib/diagramStudio.ts";
+import {
+  binaryToText,
+  computeHashHex,
+  decodeBase64,
+  decodeHtmlEntities,
+  decodeUrl,
+  encodeBase64,
+  encodeHtmlEntities,
+  encodeUrl,
+  escapeJsonString,
+  hexToText,
+  parseTimestampInput,
+  runPipeline,
+  textToBinary,
+  textToHex,
+  unescapeJsonString,
+} from "../src/lib/data/encoders.ts";
+import { decodeJwt, verifyJwtHmac } from "../src/lib/data/jwt.ts";
+import {
+  detectDataFormat,
+  formatXmlString,
+  jsonToXml,
+  parseCsv,
+  queryJsonPath,
+  serializeCsv,
+  sortJsonKeysDeep,
+  validateAndParseData,
+} from "../src/lib/data/formats.ts";
+import {
+  buildRegexSnippet,
+  executeRegexSync,
+  explainRegexPattern,
+} from "../src/lib/data/regexEngine.ts";
 
 const DEFAULT_DIFF_OPTS = {
   ignoreWhitespace: false,
@@ -510,5 +543,139 @@ describe("Static Build & Security Audit (REQ-PORT-02, REQ-SHELL-02, REQ-SEC-01..
       }
     };
     walk(staticDir);
+  });
+});
+
+describe("Data & Regex Workbench Engines (REQ-DATA-02..06)", () => {
+  it("handles UTF-8 Base64/URL/Hex/Binary/HTML/JSON-escape round-trips", async () => {
+    const sample = 'Avionics ✓ <alert> "OK" & 100%';
+    assert.equal(decodeBase64(encodeBase64(sample)), sample);
+    assert.equal(decodeBase64(encodeBase64(sample, true)), sample);
+    assert.equal(decodeUrl(encodeUrl(sample)), sample);
+    assert.equal(decodeUrl(encodeUrl("a b+c", true), true), "a b+c");
+    assert.equal(hexToText(textToHex(sample)), sample);
+    assert.equal(binaryToText(textToBinary("Hi!")), "Hi!");
+    assert.equal(decodeHtmlEntities(encodeHtmlEntities(sample)), sample);
+    assert.equal(unescapeJsonString(escapeJsonString(sample)), sample);
+
+    const sha256 = await computeHashHex("abc", "SHA-256");
+    assert.equal(sha256, "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
+  });
+
+  it("parses timestamps and executes multi-step pipelines safely", () => {
+    const ts = parseTimestampInput("1700000000", 1700000060 * 1000);
+    assert.equal(ts.valid, true);
+    assert.equal(ts.detectedUnit, "seconds");
+    assert.equal(ts.isoUtc, "2023-11-14T22:13:20.000Z");
+
+    const encoded = encodeUrl(encodeBase64('{"b":1,"a":2}'));
+    const pipe = runPipeline(encoded, ["trim", "url_decode", "b64_decode", "json_pretty"]);
+    assert.equal(pipe.failedAt, null);
+    assert.match(pipe.finalOutput, /\n\s+"b": 1,/);
+
+    const broken = runPipeline("not-json", ["json_pretty", "uppercase"]);
+    assert.equal(broken.failedAt, 0);
+    assert.ok(broken.steps[0].error);
+    assert.match(broken.steps[1].error ?? "", /Skipped/);
+  });
+
+  it("decodes JWTs, flags expiry, and verifies HS256 locally via Web Crypto", async () => {
+    const header = encodeBase64(JSON.stringify({ alg: "HS256", typ: "JWT" }), true);
+    const payload = encodeBase64(
+      JSON.stringify({ sub: "eng-42", iat: 1700000000, exp: 1700003600 }),
+      true,
+    );
+    const signingInput = `${header}.${payload}`;
+    const secret = "offline-test-secret";
+    const key = await globalThis.crypto.subtle.importKey(
+      "raw",
+      new TextEncoder().encode(secret),
+      { name: "HMAC", hash: "SHA-256" },
+      false,
+      ["sign"],
+    );
+    const sigBytes = new Uint8Array(
+      await globalThis.crypto.subtle.sign("HMAC", key, new TextEncoder().encode(signingInput)),
+    );
+    const sig = Buffer.from(sigBytes).toString("base64url");
+    const token = `${signingInput}.${sig}`;
+
+    const decActive = decodeJwt(token, 1700001000);
+    assert.equal(decActive.valid, true);
+    assert.equal(decActive.isExpired, false);
+    assert.equal(decActive.alg, "HS256");
+
+    const decExpired = decodeJwt(token, 1700009999);
+    assert.equal(decExpired.isExpired, true);
+
+    const okVerify = await verifyJwtHmac(token, secret);
+    assert.equal(okVerify.verified, true);
+    const badVerify = await verifyJwtHmac(token, "wrong-secret");
+    assert.equal(badVerify.verified, false);
+  });
+
+  it("detects, formats, sorts, queries, and converts JSON/XML/CSV", () => {
+    assert.equal(detectDataFormat('{"a":1}'), "json");
+    assert.equal(detectDataFormat("<root><x/></root>"), "xml");
+    assert.equal(detectDataFormat("a,b,c\n1,2,3"), "csv");
+
+    const sorted = sortJsonKeysDeep({ z: 1, a: { d: 2, c: 3 } });
+    assert.deepEqual(Object.keys(sorted), ["a", "z"]);
+    assert.deepEqual(Object.keys(sorted.a), ["c", "d"]);
+
+    const parsed = validateAndParseData('{"items":[{"id":"A"},{"id":"B"}]}', "json", 2, true);
+    assert.equal(parsed.valid, true);
+    assert.equal(parsed.table?.sourcePath, "$.items");
+    assert.deepEqual(parsed.table?.headers, ["id"]);
+    assert.equal(parsed.table?.rows.length, 2);
+    assert.deepEqual(queryJsonPath(parsed.jsonValue, "$.items[*].id").result, ["A", "B"]);
+    assert.equal(queryJsonPath(parsed.jsonValue, "$.items[1].id").result, "B");
+
+    const flatObj = validateAndParseData('{"service":"fwc","version":"2.4"}', "json");
+    assert.deepEqual(flatObj.table?.headers, ["key", "value"]);
+    assert.equal(flatObj.table?.rows.length, 2);
+
+    const mixed = validateAndParseData(
+      '{"service":"fwc","offlineOnly":true,"channels":[{"id":"CH-1","ok":true}],"tags":["a","b"]}',
+      "json",
+    );
+    assert.equal(mixed.tableSections?.length, 3);
+    assert.equal(mixed.tableSections?.[0].kind, "kv");
+    assert.equal(mixed.tableSections?.[1].kind, "grid");
+    assert.match(mixed.tableSections?.[1].title ?? "", /\$\.channels/);
+    assert.equal(mixed.tableSections?.[2].kind, "grid");
+    assert.match(mixed.tableSections?.[2].title ?? "", /\$\.tags/);
+
+    const invalid = validateAndParseData('{"a": }', "json");
+    assert.equal(invalid.valid, false);
+    assert.ok(invalid.error?.message);
+
+    const csv = parseCsv('name,note\nCH1,"a, ""quoted"""\nCH2,ok');
+    assert.equal(csv.rows.length, 2);
+    assert.equal(csv.rows[0][1], 'a, "quoted"');
+    assert.match(serializeCsv(csv.headers, csv.rows), /"a, ""quoted"""/);
+
+    const xml = jsonToXml({ cfg: { mode: "HIL", ok: true } }, "root");
+    assert.match(formatXmlString(xml), /<mode>HIL<\/mode>/);
+  });
+
+  it("executes regex with named groups, replace, explain, and snippet export", () => {
+    const res = executeRegexSync(
+      "(?<level>INFO|WARN) (?<id>\\d+)",
+      "gd",
+      "INFO 101 and WARN 202",
+      "[$<level>#$<id>]",
+    );
+    assert.equal(res.valid, true);
+    assert.equal(res.totalMatches, 2);
+    assert.equal(res.replaced, "[INFO#101] and [WARN#202]");
+    assert.ok(res.matches[0].groups.some((g) => g.key === "level" && g.value === "INFO"));
+
+    const explanation = explainRegexPattern("^(?<id>\\d{2,4})\\b");
+    assert.ok(explanation.some((e) => e.meaning.includes('named group "id"')));
+
+    assert.match(buildRegexSnippet("python", "\\d+", "i"), /re\.IGNORECASE/);
+    assert.match(buildRegexSnippet("powershell", "\\d+", "i"), /IgnoreCase/);
+    assert.match(buildRegexSnippet("ripgrep", "\\d+", "i"), /rg -i/);
   });
 });
